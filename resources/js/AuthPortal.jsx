@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import EmployeePortal from './EmployeePortal';
+import { collectLoginActivity } from './loginActivity';
 
 const initialRegistration = {
     first_name: '',
@@ -162,6 +163,15 @@ export default function AuthPortal() {
         setMode('login');
     };
 
+    const submitEmployeeLogin = async (event) => {
+        event.preventDefault();
+        const activity = await collectLoginActivity();
+        submit('/auth/login', { ...login, activity }, (data) => {
+            if (data.redirect_to) window.location.assign(data.redirect_to);
+            else setUser(data.user);
+        });
+    };
+
     if (user) {
         return (
             <div className="employee-session relative">
@@ -274,9 +284,10 @@ export default function AuthPortal() {
             <h2 className="mt-3 font-serif text-3xl font-bold">Masuk ke akun Anda</h2>
             <SuccessMessage message={success} />
             <ErrorMessage error={error} />
-            <form className="mt-7 grid gap-5" onSubmit={(event) => { event.preventDefault(); submit('/auth/login', login, (data) => { if (data.redirect_to) window.location.assign(data.redirect_to); else setUser(data.user); }); }}>
+            <form className="mt-7 grid gap-5" onSubmit={submitEmployeeLogin}>
                 <label className="grid gap-2 text-sm font-semibold">Username<input autoComplete="username" className={inputClassName} onChange={(event) => setLogin({ ...login, username: event.target.value })} value={login.username} /></label>
                 <PasswordField autoComplete="current-password" label="Password" onChange={(event) => setLogin({ ...login, password: event.target.value })} onToggle={() => togglePasswordVisibility('login')} value={login.password} visible={passwordVisibility.login} />
+                <p className="text-xs leading-5 text-[#aebbd1]">Saat masuk, browser akan meminta izin lokasi untuk mencatat aktivitas keamanan akun. Anda tetap dapat masuk jika izin tidak diberikan.</p>
                 <button className="w-fit text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
                 <button className="min-h-12 rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Sign in'}</button>
             </form>

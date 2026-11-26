@@ -78,9 +78,17 @@ class EmployeeRegistrationPasswordTest extends TestCase
 
         $this->postJson('/auth/forgot-password', ['email' => $user->email])
             ->assertOk()
-            ->assertJsonPath('message', 'Jika email tersebut terdaftar, tautan untuk mengatur ulang password telah dikirim.');
+            ->assertJsonPath('message', 'Tautan untuk mengatur ulang password telah dikirim.');
 
         $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
+    }
+
+    public function test_password_reset_request_requires_a_registered_email(): void
+    {
+        $this->postJson('/auth/forgot-password', ['email' => 'tidak-terdaftar@example.com'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email'])
+            ->assertJsonPath('errors.email.0', 'Email belum terdaftar.');
     }
 
     public function test_employee_can_reset_password_with_a_valid_link_token(): void
@@ -120,6 +128,37 @@ class EmployeeRegistrationPasswordTest extends TestCase
             'username' => 'akun_gabungan',
             'password' => 'PasswordAman!123',
         ])->assertOk()->assertJsonPath('redirect_to', null);
+    }
+
+    public function test_employee_login_records_device_and_granted_gps_location(): void
+    {
+        $employee = Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
+        $user = User::factory()->create([
+            'username' => 'login_berlokasi',
+            'password' => 'PasswordAman!123',
+            'email_verified_at' => now(),
+        ]);
+        $user->assignRole($employee);
+
+        $this->postJson('/auth/login', [
+            'username' => 'login_berlokasi',
+            'password' => 'PasswordAman!123',
+            'activity' => [
+                'device' => 'Google Chrome · Windows · Desktop',
+                'location_status' => 'granted',
+                'latitude' => -6.2000000,
+                'longitude' => 106.8166667,
+                'accuracy_meters' => 12.5,
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $user->id,
+            'username' => 'login_berlokasi',
+            'event' => 'login',
+            'device' => 'Google Chrome · Windows · Desktop',
+            'location_status' => 'granted',
+        ]);
     }
 
     public function test_employee_can_save_profile_name_to_the_database(): void

@@ -153,6 +153,7 @@ class ManagementController extends Controller
     {
         $notifications = DB::table('notifications')
             ->where('user_id', $request->user()->id)
+            ->whereNull('read_at')
             ->latest('created_at')
             ->limit(20)
             ->get(['id', 'suggestion_id', 'type', 'title', 'body', 'read_at', 'created_at']);

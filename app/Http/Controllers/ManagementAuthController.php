@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +17,12 @@ class ManagementAuthController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'activity' => ['nullable', 'array'],
+            'activity.device' => ['nullable', 'string', 'max:255'],
+            'activity.location_status' => ['nullable', 'in:granted,denied,unavailable'],
+            'activity.latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'activity.longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'activity.accuracy_meters' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ]);
         $user = User::query()->where('username', $data['username'])->first();
 
@@ -33,6 +40,7 @@ class ManagementAuthController extends Controller
 
         Auth::login($user, false);
         $request->session()->regenerate();
+        ActivityLog::recordLogin($user, $request, $data['activity'] ?? []);
 
         return response()->json(['user' => $this->userData($user)]);
     }

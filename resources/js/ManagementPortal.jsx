@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Select from "react-select";
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
+import { collectLoginActivity } from "./loginActivity";
 
 
 const initialAccount = {
@@ -98,7 +99,7 @@ function NotificationMenu({
             {open && (
                 <section
                     aria-label="Notifikasi tiket"
-                    className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2.5rem))] overflow-hidden rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] shadow-xl"
+                    className="fixed inset-x-3 top-[4.75rem] z-30 overflow-hidden rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] shadow-xl sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(24rem,calc(100vw-2.5rem))]"
                 >
                     <div className="border-b border-[#e0e7e1] px-4 py-3">
                         <h2 className="font-serif text-lg font-bold">
@@ -108,7 +109,7 @@ function NotificationMenu({
                             Dikirim langsung melalui Reverb.
                         </p>
                     </div>
-                    <div className="max-h-80 overflow-y-auto">
+                    <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto sm:max-h-80">
                         {notifications.length ? (
                             notifications.map((notification) => (
                                 <button
@@ -154,11 +155,12 @@ function Login({ onLogin }) {
         setLoading(true);
         setError("");
         try {
+            const activity = await collectLoginActivity();
             onLogin(
                 (
                     await jsonRequest("/management/auth/login", {
                         method: "POST",
-                        body: JSON.stringify(credentials),
+                        body: JSON.stringify({ ...credentials, activity }),
                     })
                 ).user,
             );
@@ -244,6 +246,7 @@ function Login({ onLogin }) {
                                 </button>
                             </span>
                         </label>
+                        <p className="text-xs leading-5 text-[#c9d1dd]">Saat masuk, browser akan meminta izin lokasi untuk mencatat aktivitas keamanan akun. Anda tetap dapat masuk jika izin tidak diberikan.</p>
                         <button
                             className="min-h-12 rounded-xl bg-[#f3c2aa] px-5 text-sm font-bold text-[#1e2534] hover:bg-[#ffe1d2] disabled:cursor-not-allowed disabled:opacity-60"
                             disabled={loading}
@@ -506,13 +509,13 @@ function Dashboard({ data, onViewTickets }) {
         ["Kategori aktif", data.active_categories],
     ];
     return (
-        <section>
+        <section className="min-w-0">
             <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">
                 COMMAND CENTER
             </p>
-            <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="font-serif text-4xl font-bold">
+            <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="font-serif text-[2rem] font-bold leading-tight sm:text-4xl">
                         Dashboard Management
                     </h1>
                     <p className="mt-2 text-sm leading-6 text-[#587068]">
@@ -520,17 +523,17 @@ function Dashboard({ data, onViewTickets }) {
                     </p>
                 </div>
                 <button
-                    className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]"
+                    className="min-h-11 w-full rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:w-auto"
                     onClick={onViewTickets}
                     type="button"
                 >
                     Lihat semua tiket
                 </button>
             </div>
-            <div className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-3 xl:grid-cols-5">
                 {metrics.map(([label, value]) => (
                     <article
-                        className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-4"
+                        className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-4"
                         key={label}
                     >
                         <p className="text-xs font-semibold text-[#587068]">
@@ -542,9 +545,9 @@ function Dashboard({ data, onViewTickets }) {
                     </article>
                 ))}
             </div>
-            <div className="mt-7 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-                <section className="rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-5">
-                    <h2 className="font-serif text-2xl font-bold">
+            <div className="mt-6 grid min-w-0 gap-5 sm:mt-7 xl:grid-cols-[1.2fr_0.8fr]">
+                <section className="min-w-0 rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-4 sm:p-5">
+                    <h2 className="font-serif text-xl font-bold sm:text-2xl">
                         Kategori paling sering dikeluhkan
                     </h2>
                     <p className="mt-1 text-sm text-[#587068]">
@@ -554,8 +557,8 @@ function Dashboard({ data, onViewTickets }) {
                         categories={data.category_complaints ?? []}
                     />
                 </section>
-                <section className="rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-5">
-                    <h2 className="font-serif text-2xl font-bold">
+                <section className="min-w-0 rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-4 sm:p-5">
+                    <h2 className="font-serif text-xl font-bold sm:text-2xl">
                         Tiket terbaru
                     </h2>
                     <div className="mt-4 grid gap-2">
@@ -587,6 +590,36 @@ function Dashboard({ data, onViewTickets }) {
                     </div>
                 </section>
             </div>
+        </section>
+    );
+}
+
+function ActivityLogs() {
+    const [activityLogs, setActivityLogs] = useState([]);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        jsonRequest("/management/activity-logs")
+            .then((data) => setActivityLogs(data.activity_logs ?? []))
+            .catch((exception) => setError(exception.message))
+            .finally(() => setLoading(false));
+    }, []);
+
+    const location = (item) => {
+        if (item.location_status === "granted")
+            return `${Number(item.latitude).toFixed(5)}, ${Number(item.longitude).toFixed(5)}${item.accuracy_meters ? ` (±${Math.round(item.accuracy_meters)} m)` : ""}`;
+        if (item.location_status === "denied") return "Izin GPS ditolak";
+        return "Lokasi tidak tersedia";
+    };
+
+    return (
+        <section>
+            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">SUPER ADMIN</p>
+            <h1 className="mt-2 font-serif text-4xl font-bold">Log aktivitas</h1>
+            <p className="mt-2 text-sm leading-6 text-[#587068]">Riwayat login akun, perangkat, IP, dan lokasi GPS jika pengguna memberikan izin.</p>
+            {error && <Notice>{error}</Notice>}
+            {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat log aktivitas...</p> : <section className="mt-6 overflow-x-auto rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><table className="min-w-[60rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr><th className="px-5 py-4 font-semibold">Waktu</th><th className="px-5 py-4 font-semibold">Akun</th><th className="px-5 py-4 font-semibold">Perangkat</th><th className="px-5 py-4 font-semibold">IP</th><th className="px-5 py-4 font-semibold">Lokasi</th></tr></thead><tbody>{activityLogs.length ? activityLogs.map((item) => <tr className="border-b border-[#e0e7e1] last:border-b-0" key={item.id}><td className="whitespace-nowrap px-5 py-4 text-[#49665d]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</td><td className="px-5 py-4 font-semibold text-[#183f37]">{item.username}</td><td className="px-5 py-4 text-[#49665d]">{item.device || "Perangkat tidak tersedia"}</td><td className="px-5 py-4 text-[#49665d]">{item.ip_address || "-"}</td><td className="px-5 py-4 text-[#49665d]">{location(item)}</td></tr>) : <tr><td className="px-5 py-10 text-center text-sm text-[#587068]" colSpan="5">Belum ada aktivitas login yang tercatat.</td></tr>}</tbody></table></section>}
         </section>
     );
 }
@@ -2080,26 +2113,22 @@ export default function ManagementPortal() {
     };
     const openNotification = async (notification) => {
         setNotificationOpen(false);
-        if (!notification.read_at) {
-            try {
+        try {
+            if (!notification.read_at)
                 await jsonRequest(
                     `/management/notifications/${notification.id}/read`,
                     { method: "PATCH" },
                 );
-                setNotifications((current) =>
-                    current.map((item) =>
-                        item.id === notification.id
-                            ? { ...item, read_at: new Date().toISOString() }
-                            : item,
-                    ),
-                );
-            } catch (exception) {
-                setError(exception.message);
+
+            setNotifications((current) =>
+                current.filter((item) => item.id !== notification.id),
+            );
+            if (notification.suggestion_id) {
+                setView("tickets");
+                await openTicket(notification.suggestion_id);
             }
-        }
-        if (notification.suggestion_id) {
-            setView("tickets");
-            await openTicket(notification.suggestion_id);
+        } catch (exception) {
+            setError(exception.message);
         }
     };
 
@@ -2131,6 +2160,7 @@ export default function ManagementPortal() {
                   { key: "categories", label: "Kategori" },
                   { key: "accounts", label: "Akun & akses" },
                   { key: "roles", label: "Role" },
+                  { key: "activity", label: "Log aktivitas" },
               ]
             : []),
     ];
@@ -2177,10 +2207,10 @@ export default function ManagementPortal() {
                     </div>
                 </div>
             </header>
-            <div className="mx-auto grid max-w-7xl gap-6 px-5 py-6 sm:px-10 lg:grid-cols-[13rem_1fr] lg:py-10">
+            <div className="mx-auto grid max-w-7xl min-w-0 gap-6 px-5 py-6 sm:px-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:py-10">
                 <nav
                     aria-label="Menu Management"
-                    className="flex gap-2 overflow-x-auto lg:block lg:space-y-2"
+                    className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:block lg:space-y-2 lg:pb-0"
                 >
                     {menu.map((item) => (
                         <button
@@ -2194,7 +2224,7 @@ export default function ManagementPortal() {
                         </button>
                     ))}
                 </nav>
-                <div>
+                <div className="min-w-0">
                     <div className="space-y-4">
                         <Notice type="success">{liveNotice}</Notice>
                         <Notice type="success">{notice}</Notice>
@@ -2206,6 +2236,8 @@ export default function ManagementPortal() {
                         </p>
                     ) : view === "roles" ? (
                         <Roles />
+                    ) : view === "activity" ? (
+                        <ActivityLogs />
                     ) : view === "dashboard" ? (
                         <Dashboard
                             data={dashboard}

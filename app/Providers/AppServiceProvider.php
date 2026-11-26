@@ -29,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('email-verification', fn (Request $request) => Limit::perMinute(5)->by(
             $request->ip().'|'.strtolower((string) $request->input('email')),
         ));
+        RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(3)->by(
+            $request->ip().'|'.strtolower((string) $request->input('email')),
+        ));
 
         ResetPassword::createUrlUsing(
             fn (object $user, string $token): string => url('/reset-password/'.rawurlencode($token).'?email='.rawurlencode($user->getEmailForPasswordReset()))

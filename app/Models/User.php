@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\EmployeeResetPasswordNotification;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -35,6 +36,11 @@ class User extends Authenticatable
     public function handledCategories(): BelongsToMany
     {
         return $this->belongsToMany(SuggestionCategory::class, 'management_category_assignments', 'user_id', 'category_id')->withTimestamps();
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new EmployeeResetPasswordNotification($token));
     }
 
 }

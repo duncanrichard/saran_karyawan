@@ -13,6 +13,66 @@
     background: #0b0d14;
 }
 
+.employee-portal > section.min-h-screen {
+    isolation: isolate;
+    overflow: hidden;
+    position: relative;
+}
+
+.employee-portal > section.min-h-screen::before,
+.employee-portal > section.min-h-screen::after {
+    color: #dff5ff;
+    content: '✦';
+    font-size: 1.1rem;
+    opacity: 0.62;
+    pointer-events: none;
+    position: absolute;
+    text-shadow:
+        13vw 9rem 0 rgb(223 245 255 / 65%),
+        32vw 19rem 0 rgb(164 221 255 / 55%),
+        8vw 34rem 0 rgb(223 245 255 / 48%);
+    z-index: 0;
+}
+
+.employee-portal > section.min-h-screen::before {
+    animation: ice-sparkle-drift-one 18s ease-in-out infinite;
+    left: 5vw;
+    top: 4rem;
+}
+
+.employee-portal > section.min-h-screen::after {
+    animation: ice-sparkle-drift-two 23s ease-in-out infinite;
+    font-size: 0.8rem;
+    left: 58vw;
+    text-shadow:
+        15vw 6rem 0 rgb(223 245 255 / 50%),
+        27vw 25rem 0 rgb(164 221 255 / 45%),
+        5vw 38rem 0 rgb(223 245 255 / 50%);
+    top: 12rem;
+}
+
+.employee-portal > section.min-h-screen > * {
+    position: relative;
+    z-index: 1;
+}
+
+@keyframes ice-sparkle-drift-one {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+    50% { transform: translate3d(1.8rem, 3.2rem, 0) rotate(18deg); }
+}
+
+@keyframes ice-sparkle-drift-two {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+    50% { transform: translate3d(-2.2rem, 4rem, 0) rotate(-22deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .employee-portal > section.min-h-screen::before,
+    .employee-portal > section.min-h-screen::after {
+        animation: none;
+    }
+}
+
 .employee-portal button,
 .employee-portal a[href],
 .employee-portal input[type='checkbox'],

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\EmployeeAuthController;
 use App\Http\Controllers\ManagementAuthController;
 use App\Http\Controllers\ManagementController;
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\SuggestionController;
 use Illuminate\Support\Facades\Route;
 
@@ -10,7 +11,7 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/register', [EmployeeAuthController::class, 'register'])->middleware('throttle:registration')->name('register');
     Route::post('/verify-email', [EmployeeAuthController::class, 'verifyEmail'])->middleware('throttle:email-verification')->name('verify-email');
     Route::post('/resend-verification-otp', [EmployeeAuthController::class, 'resendVerificationOtp'])->middleware('throttle:3,1')->name('resend-verification-otp');
-    Route::post('/forgot-password', [EmployeeAuthController::class, 'forgotPassword'])->middleware('throttle:3,1')->name('forgot-password');
+    Route::post('/forgot-password', [EmployeeAuthController::class, 'forgotPassword'])->middleware('throttle:password-reset')->name('forgot-password');
     Route::post('/reset-password', [EmployeeAuthController::class, 'resetPassword'])->name('reset-password');
     Route::post('/login', [EmployeeAuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
     Route::post('/logout', [EmployeeAuthController::class, 'logout'])->middleware('auth')->name('logout');
@@ -52,6 +53,7 @@ Route::prefix('management')->name('management.')->group(function (): void {
         Route::post('/users', [ManagementController::class, 'storeManagementUser'])->name('users.store');
         Route::patch('/users/{user}/access', [ManagementController::class, 'updateUserAccess'])->name('users.access.update');
         Route::get('/roles', [ManagementController::class, 'roles'])->name('roles.index');
+        Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
         Route::post('/roles', [ManagementController::class, 'storeRole'])->name('roles.store');
         Route::patch('/roles/{role}', [ManagementController::class, 'updateRole'])->name('roles.update');
         Route::delete('/roles/{role}', [ManagementController::class, 'destroyRole'])->name('roles.destroy');

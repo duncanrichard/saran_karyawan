@@ -9,6 +9,7 @@ use App\Http\Requests\RegisterEmployeeRequest;
 use App\Http\Requests\ResetEmployeePasswordRequest;
 use App\Http\Requests\VerifyEmailOtpRequest;
 use App\Mail\EmployeeVerificationCodeMail;
+use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\Role;
 use Illuminate\Auth\Events\PasswordReset;
@@ -124,10 +125,24 @@ class EmployeeAuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink($request->safe()->only('email'));
+        $data = $request->validated();
+
+        if (! User::query()->where('email', $data['email'])->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'Email belum terdaftar.',
+            ]);
+        }
+
+        $status = Password::sendResetLink($data);
+
+        if ($status !== Password::RESET_LINK_SENT) {
+            throw ValidationException::withMessages([
+                'email' => 'Tautan untuk mengatur ulang password belum dapat dikirim. Silakan coba lagi.',
+            ]);
+        }
 
         return response()->json([
-            'message' => 'Jika email tersebut terdaftar, tautan untuk mengatur ulang password telah dikirim.',
+            'message' => 'Tautan untuk mengatur ulang password telah dikirim.',
         ]);
     }
 
@@ -185,6 +200,7 @@ class EmployeeAuthController extends Controller
 
         Auth::login($user, (bool) ($data['remember'] ?? false));
         $request->session()->regenerate();
+        ActivityLog::recordLogin($user, $request, $data['activity'] ?? []);
 
         return response()->json([
             'message' => 'Anda berhasil masuk.',
