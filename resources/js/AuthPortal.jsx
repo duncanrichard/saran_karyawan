@@ -24,7 +24,7 @@ function requestHeaders() {
 function AuthLayout({ children, subtitle, title }) {
     return (
         <main className="min-h-screen bg-[#0b0d14] px-5 py-8 text-[#f7f7f2] sm:px-10 sm:py-12">
-            <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+            <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl gap-6 sm:gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-10">
                 <section>
                     <div className="flex items-center gap-3">
                         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#ffe200] font-serif text-xl font-bold text-[#111421]">S</span>
@@ -279,7 +279,7 @@ export default function AuthPortal() {
     }
 
     return (
-        <AuthLayout title="Sampaikan saran dengan aman." subtitle="Masuk menggunakan username dan password yang sudah diverifikasi melalui email perusahaan.">
+        <AuthLayout title="Sampaikan saran dengan aman.">
             <p className="text-xs font-bold tracking-[0.14em] text-[#ffe200]">SIGN IN KARYAWAN</p>
             <h2 className="mt-3 font-serif text-3xl font-bold">Masuk ke akun Anda</h2>
             <SuccessMessage message={success} />
@@ -287,14 +287,14 @@ export default function AuthPortal() {
             <form className="mt-7 grid gap-5" onSubmit={submitEmployeeLogin}>
                 <label className="grid gap-2 text-sm font-semibold">Username<input autoComplete="username" className={inputClassName} onChange={(event) => setLogin({ ...login, username: event.target.value })} value={login.username} /></label>
                 <PasswordField autoComplete="current-password" label="Password" onChange={(event) => setLogin({ ...login, password: event.target.value })} onToggle={() => togglePasswordVisibility('login')} value={login.password} visible={passwordVisibility.login} />
-                <p className="text-xs leading-5 text-[#aebbd1]">Saat masuk, browser akan meminta izin lokasi untuk mencatat aktivitas keamanan akun. Anda tetap dapat masuk jika izin tidak diberikan.</p>
+                
                 <button className="w-fit text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
                 <button className="min-h-12 rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Sign in'}</button>
             </form>
-            <div className="mt-6 border-t border-[#344875] pt-5">
+            <a className="mt-6 block text-sm font-semibold text-[#f3c2aa] hover:text-white" href="/management/login">Masuk sebagai Management</a>
+            <div className="mt-5 border-t border-[#344875] pt-5">
                 <p className="text-sm text-[#c9d1dd]">Belum memiliki akun?</p>
                 <button className="mt-2 text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setMode('register'); }} type="button">Daftar sebagai karyawan</button>
-                <a className="mt-3 block text-sm font-semibold text-[#f3c2aa] hover:text-white" href="/management/login">Masuk sebagai Management</a>
             </div>
         </AuthLayout>
     );
