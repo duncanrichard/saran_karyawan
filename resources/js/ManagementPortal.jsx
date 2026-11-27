@@ -420,10 +420,6 @@ function ComplaintDiagram({ categories }) {
         ...categories.map((category) => Number(category.total)),
         1,
     );
-    const chartHeight = 180;
-    const chartWidth = 620;
-    const baseline = 200;
-    const slot = chartWidth / Math.max(categories.length, 1);
 
     if (!categories.length)
         return (
@@ -433,68 +429,40 @@ function ComplaintDiagram({ categories }) {
         );
 
     return (
-        <div className="mt-6 overflow-x-auto">
-            <svg
-                aria-label="Diagram jumlah tiket per kategori"
-                className="min-w-[38rem]"
-                height="250"
-                role="img"
-                viewBox="0 0 660 250"
-                width="100%"
-            >
-                <line
-                    stroke="#b9c9bf"
-                    strokeWidth="1"
-                    x1="20"
-                    x2="640"
-                    y1={baseline}
-                    y2={baseline}
-                />
-                {categories.map((category, index) => {
-                    const height = Math.max(
-                        (Number(category.total) / max) * chartHeight,
-                        Number(category.total) ? 6 : 0,
-                    );
-                    const x = 35 + slot * index;
-                    const label =
-                        category.name.length > 14
-                            ? `${category.name.slice(0, 13)}…`
-                            : category.name;
+        <div className="mt-6">
+            <ol className="grid gap-3" aria-label="Jumlah tiket per kategori">
+                {categories.map((category) => {
+                    const total = Number(category.total) || 0;
+                    const barWidth = total
+                        ? Math.max((total / max) * 100, 5)
+                        : 0;
+
                     return (
-                        <g key={category.id}>
-                            <title>{`${category.name}: ${category.total} tiket`}</title>
-                            <text
-                                fill="#587068"
-                                fontSize="12"
-                                textAnchor="middle"
-                                x={x + 30}
-                                y={baseline - height - 9}
+                        <li
+                            className="grid grid-cols-[minmax(5.5rem,0.9fr)_minmax(0,1.1fr)_1.5rem] items-center gap-2 sm:grid-cols-[minmax(7rem,0.9fr)_minmax(0,1.1fr)_2rem] sm:gap-3"
+                            key={category.id}
+                        >
+                            <span className="break-words text-xs leading-4 text-[#49665d] sm:text-sm">
+                                {category.name}
+                            </span>
+                            <div
+                                aria-hidden="true"
+                                className="h-7 overflow-hidden rounded-md bg-[#edf3ee]"
                             >
-                                {category.total}
-                            </text>
-                            <rect
-                                fill="#b55234"
-                                height={height}
-                                rx="6"
-                                width="60"
-                                x={x}
-                                y={baseline - height}
-                            />
-                            <text
-                                fill="#49665d"
-                                fontSize="11"
-                                textAnchor="middle"
-                                x={x + 30}
-                                y="223"
-                            >
-                                {label}
-                            </text>
-                        </g>
+                                <div
+                                    className="h-full rounded-md bg-[#b55234]"
+                                    style={{ width: `${barWidth}%` }}
+                                />
+                            </div>
+                            <strong className="text-right font-serif text-lg text-[#183f37] sm:text-xl">
+                                {total}
+                            </strong>
+                        </li>
                     );
                 })}
-            </svg>
+            </ol>
             <p className="mt-2 text-xs text-[#587068]">
-                Nilai di atas setiap kolom menunjukkan jumlah tiket.
+                Panjang batang dan angka menunjukkan jumlah tiket.
             </p>
         </div>
     );
@@ -619,7 +587,7 @@ function ActivityLogs() {
             <h1 className="mt-2 font-serif text-4xl font-bold">Log aktivitas</h1>
             <p className="mt-2 text-sm leading-6 text-[#587068]">Riwayat login akun, perangkat, IP, dan lokasi GPS jika pengguna memberikan izin.</p>
             {error && <Notice>{error}</Notice>}
-            {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat log aktivitas...</p> : <section className="mt-6 overflow-x-auto rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><table className="min-w-[60rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr><th className="px-5 py-4 font-semibold">Waktu</th><th className="px-5 py-4 font-semibold">Akun</th><th className="px-5 py-4 font-semibold">Perangkat</th><th className="px-5 py-4 font-semibold">IP</th><th className="px-5 py-4 font-semibold">Lokasi</th></tr></thead><tbody>{activityLogs.length ? activityLogs.map((item) => <tr className="border-b border-[#e0e7e1] last:border-b-0" key={item.id}><td className="whitespace-nowrap px-5 py-4 text-[#49665d]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</td><td className="px-5 py-4 font-semibold text-[#183f37]">{item.username}</td><td className="px-5 py-4 text-[#49665d]">{item.device || "Perangkat tidak tersedia"}</td><td className="px-5 py-4 text-[#49665d]">{item.ip_address || "-"}</td><td className="px-5 py-4 text-[#49665d]">{location(item)}</td></tr>) : <tr><td className="px-5 py-10 text-center text-sm text-[#587068]" colSpan="5">Belum ada aktivitas login yang tercatat.</td></tr>}</tbody></table></section>}
+            {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat log aktivitas...</p> : <section className="mt-6 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><div className="sm:hidden">{activityLogs.length ? activityLogs.map((item) => <article className="border-b border-[#e0e7e1] p-4 last:border-b-0" key={item.id}><div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold text-[#183f37]">{item.username}</p><time className="shrink-0 text-right text-xs leading-4 text-[#587068]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</time></div><dl className="mt-4 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm leading-5"><dt className="font-semibold text-[#49665d]">Perangkat</dt><dd className="break-words text-[#183f37]">{item.device || "Perangkat tidak tersedia"}</dd><dt className="font-semibold text-[#49665d]">IP</dt><dd className="break-all text-[#183f37]">{item.ip_address || "-"}</dd><dt className="font-semibold text-[#49665d]">Lokasi</dt><dd className="break-words text-[#183f37]">{location(item)}</dd></dl></article>) : <p className="px-5 py-10 text-center text-sm text-[#587068]">Belum ada aktivitas login yang tercatat.</p>}</div><div className="hidden overflow-x-auto sm:block"><table className="min-w-[60rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr><th className="px-5 py-4 font-semibold">Waktu</th><th className="px-5 py-4 font-semibold">Akun</th><th className="px-5 py-4 font-semibold">Perangkat</th><th className="px-5 py-4 font-semibold">IP</th><th className="px-5 py-4 font-semibold">Lokasi</th></tr></thead><tbody>{activityLogs.length ? activityLogs.map((item) => <tr className="border-b border-[#e0e7e1] last:border-b-0" key={item.id}><td className="whitespace-nowrap px-5 py-4 text-[#49665d]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</td><td className="px-5 py-4 font-semibold text-[#183f37]">{item.username}</td><td className="px-5 py-4 text-[#49665d]">{item.device || "Perangkat tidak tersedia"}</td><td className="px-5 py-4 text-[#49665d]">{item.ip_address || "-"}</td><td className="px-5 py-4 text-[#49665d]">{location(item)}</td></tr>) : <tr><td className="px-5 py-10 text-center text-sm text-[#587068]" colSpan="5">Belum ada aktivitas login yang tercatat.</td></tr>}</tbody></table></div></section>}
         </section>
     );
 }
@@ -853,7 +821,7 @@ function Tickets({
                 ) : (
                     suggestions.map((item) => (
                         <article
-                            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] px-5 py-4"
+                            className="flex flex-col gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                             key={item.id}
                         >
                             <div className="min-w-0">
@@ -875,7 +843,7 @@ function Tickets({
                                 </p>
                             </div>
                             <button
-                                className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]"
+                                className="min-h-11 self-end rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:self-auto"
                                 onClick={() => onOpen(item.id)}
                                 type="button"
                             >
@@ -1127,7 +1095,58 @@ function Categories({
                         </span>
                     </label>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="sm:hidden">
+                    {visibleCategories.length ? (
+                        visibleCategories.map((category) => (
+                            <article
+                                className="border-b border-[#e0e7e1] p-4 last:border-b-0"
+                                key={category.id}
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <h2 className="font-serif text-lg font-bold text-[#183f37]">
+                                            {category.name}
+                                        </h2>
+                                        <p className="mt-1 text-sm leading-5 text-[#49665d]">
+                                            {category.description ||
+                                                "Tanpa deskripsi"}
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${category.is_active ? "bg-[#edf3ee] text-[#315b50]" : "bg-[#f5eff9] text-[#6b1742]"}`}
+                                    >
+                                        {category.is_active
+                                            ? "Aktif"
+                                            : "Nonaktif"}
+                                    </span>
+                                </div>
+                                <div className="mt-4 grid grid-cols-2 gap-2">
+                                    <button
+                                        className="min-h-11 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742]"
+                                        onClick={() => startEditing(category)}
+                                        type="button"
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        className="min-h-11 rounded-xl border border-[#e8c4b3] px-3 text-sm font-semibold text-[#9b482c] hover:bg-[#fff4ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742]"
+                                        onClick={() => deleteCategory(category)}
+                                        type="button"
+                                    >
+                                        Hapus
+                                    </button>
+                                </div>
+                            </article>
+                        ))
+                    ) : (
+                        <p className="px-5 py-10 text-center text-sm text-[#587068]">
+                            {search
+                                ? "Kategori yang dicari tidak ditemukan."
+                                : "Belum ada kategori."}
+                        </p>
+                    )}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
                     <table className="min-w-[44rem] w-full border-collapse text-left text-sm">
                         <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
                             <tr>
@@ -1899,7 +1918,7 @@ function Reports({ categories }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">LAPORAN TIKET</p><h1 className="mt-2 font-serif text-4xl font-bold">Ringkasan penanganan</h1><p className="mt-2 text-sm leading-6 text-[#587068]">Data mengikuti kategori penugasan akun Anda.</p></div><button className="min-h-11 rounded-xl border border-[#aebfb6] bg-[#fbfaf6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => { const query = queryString(); window.location.assign(`/management/reports/export${query ? `?${query}` : ""}`); }} type="button">Ekspor Excel</button></div>
         <form className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); loadReport(); }}><label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">Dari<input className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal" onChange={(event) => setFilters({ ...filters, date_from: event.target.value })} type="date" value={filters.date_from} /></label><label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">Sampai<input className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal" onChange={(event) => setFilters({ ...filters, date_to: event.target.value })} type="date" value={filters.date_to} /></label><div className="col-span-2 sm:col-span-1"><SearchableSelect label="Kategori" onChange={(categoryId) => setFilters({ ...filters, category_id: categoryId })} options={categoryOptions} value={filters.category_id} /></div><button className="col-span-2 min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:col-span-1" type="submit">Terapkan</button></form>
         {error && <p className="mt-4 rounded-xl bg-[#fff4ee] px-4 py-3 text-sm text-[#8e4129]">{error}</p>}
-        {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat laporan...</p> : <><div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.map(([label, value]) => <article className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5" key={label}><p className="text-sm text-[#587068]">{label}</p><p className="mt-2 font-serif text-3xl font-bold text-[#183f37]">{value}</p></article>)}</div><div className="mt-6 grid gap-6 lg:grid-cols-2"><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Status tiket</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_status?.length ? report.by_status.map((item) => <div className="flex justify-between px-5 py-3 text-sm" key={item.status}><span>{item.status}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Per kategori</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_category?.length ? report.by_category.map((item) => <div className="flex justify-between gap-4 px-5 py-3 text-sm" key={item.id}><span>{item.name}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section></div><p className="mt-4 text-xs text-[#587068]">Dibuat {report?.generated_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.generated_at)) : "-"}.</p></>}</section>;
+        {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat laporan...</p> : <><div className="mt-6 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">{cards.map(([label, value]) => <article className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-3.5 sm:p-5" key={label}><p className="min-h-8 text-xs leading-4 text-[#587068] sm:min-h-0 sm:text-sm sm:leading-normal">{label}</p><p className="mt-1 font-serif text-2xl font-bold leading-none text-[#183f37] sm:mt-2 sm:text-3xl sm:leading-normal">{value}</p></article>)}</div><div className="mt-6 grid gap-6 lg:grid-cols-2"><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Status tiket</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_status?.length ? report.by_status.map((item) => <div className="flex justify-between px-5 py-3 text-sm" key={item.status}><span>{item.status}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Per kategori</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_category?.length ? report.by_category.map((item) => <div className="flex justify-between gap-4 px-5 py-3 text-sm" key={item.id}><span>{item.name}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section></div><p className="mt-4 text-xs text-[#587068]">Dibuat {report?.generated_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.generated_at)) : "-"}.</p></>}</section>;
 }
 
 export default function ManagementPortal() {
