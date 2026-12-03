@@ -301,8 +301,22 @@ class ManagementController extends Controller
             ->orderByDesc('articles.updated_at')
             ->paginate(10, ['articles.id', 'articles.category_id', 'categories.name as category_name', 'articles.title', 'articles.question', 'articles.answer']);
 
+        $articleIds = collect($paginator->items())->pluck('id');
+        $departmentsByArticle = DB::table('knowledge_article_departments as assignments')
+            ->join('departments', 'departments.id', '=', 'assignments.department_id')
+            ->whereIn('assignments.knowledge_article_id', $articleIds)
+            ->orderBy('departments.name')
+            ->get(['assignments.knowledge_article_id', 'departments.id', 'departments.name', 'departments.code'])
+            ->groupBy('knowledge_article_id');
+        $articles = collect($paginator->items())->map(function (object $article) use ($departmentsByArticle): object {
+            $article->departments = ($departmentsByArticle->get($article->id) ?? collect())->values();
+            $article->department_ids = collect($article->departments)->pluck('id')->all();
+
+            return $article;
+        })->values()->all();
+
         return response()->json([
-            'articles' => $paginator->items(),
+            'articles' => $articles,
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -325,7 +339,10 @@ class ManagementController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ];
-        DB::table('knowledge_articles')->insert($article);
+        DB::transaction(function () use ($article, $data): void {
+            DB::table('knowledge_articles')->insert($article);
+            $this->syncKnowledgeArticleDepartments($article['id'], $data['department_ids'] ?? []);
+        });
 
         return response()->json(['article' => $article], 201);
     }
@@ -338,13 +355,16 @@ class ManagementController extends Controller
         $data = $this->validatedKnowledgeArticle($request);
         $this->ensureCategoryAccess($request, $data['category_id']);
 
-        DB::table('knowledge_articles')->where('id', $article)->update([
-            'category_id' => $data['category_id'],
-            'title' => $data['title'] ?? null,
-            'question' => $data['question'],
-            'answer' => $data['answer'],
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($article, $data): void {
+            DB::table('knowledge_articles')->where('id', $article)->update([
+                'category_id' => $data['category_id'],
+                'title' => $data['title'] ?? null,
+                'question' => $data['question'],
+                'answer' => $data['answer'],
+                'updated_at' => now(),
+            ]);
+            $this->syncKnowledgeArticleDepartments($article, $data['department_ids'] ?? []);
+        });
 
         return response()->json(['article' => DB::table('knowledge_articles')->where('id', $article)->first()]);
     }
@@ -510,12 +530,33 @@ class ManagementController extends Controller
             'title' => ['nullable', 'string', 'max:255'],
             'question' => ['required', 'string', 'max:12000'],
             'answer' => ['required', 'string', 'max:12000'],
+            'department_ids' => ['nullable', 'array'],
+            'department_ids.*' => ['uuid', Rule::exists('departments', 'id')->where('is_active', true)],
         ]);
         if (trim(strip_tags($data['question'])) === '' || trim(strip_tags($data['answer'])) === '') {
             throw ValidationException::withMessages(['question' => 'Pertanyaan dan jawaban tidak boleh kosong.']);
         }
 
         return $data;
+    }
+
+    private function syncKnowledgeArticleDepartments(string $articleId, array $departmentIds): void
+    {
+        DB::table('knowledge_article_departments')
+            ->where('knowledge_article_id', $articleId)
+            ->delete();
+
+        $assignments = collect($departmentIds)
+            ->unique()
+            ->map(fn (string $departmentId) => [
+                'knowledge_article_id' => $articleId,
+                'department_id' => $departmentId,
+            ])
+            ->all();
+
+        if ($assignments !== []) {
+            DB::table('knowledge_article_departments')->insert($assignments);
+        }
     }
 
     private function ensureManagementMessage(Suggestion $suggestion, SuggestionMessage $message): void

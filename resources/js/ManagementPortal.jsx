@@ -658,11 +658,10 @@ function TicketDetailPage({
                             <p className="mt-3 text-sm text-[#587068]">Memuat Knowledge...</p>
                         ) : knowledgeSearch && knowledgeArticles.length ? (
                             <ul className="mt-3 grid gap-3">
-                                {knowledgeArticles.map((article, index) => (
+                                {knowledgeArticles.map((article) => (
                                     <li key={article.id}>
                                         <details
                                             className="group rounded-lg border border-[#c7d5ca] bg-white"
-                                            open={index === 0}
                                         >
                                             <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-4 px-3 py-2.5 font-semibold text-[#183f37] marker:content-none">
                                                 <span>{(article.title || article.question).replaceAll("&nbsp;", " ")}</span>
@@ -780,8 +779,8 @@ function TicketDetailPage({
     );
 }
 
-function MasterKnowledge({ categories }) {
-    const emptyForm = { category_id: "", title: "", question: "", answer: "" };
+function MasterKnowledge({ categories, departments }) {
+    const emptyForm = { category_id: "", title: "", question: "", answer: "", department_ids: [] };
     const [articles, setArticles] = useState([]);
     const [form, setForm] = useState(emptyForm);
     const [editingId, setEditingId] = useState(null);
@@ -792,6 +791,10 @@ function MasterKnowledge({ categories }) {
     const [notice, setNotice] = useState("");
     const [error, setError] = useState("");
     const [saving, setSaving] = useState(false);
+    const departmentOptions = departments.map((department) => ({
+        value: department.id,
+        label: `${department.name} (${department.code})`,
+    }));
 
     const loadArticles = async (targetPage = page) => {
         const params = new URLSearchParams({ page: String(targetPage) });
@@ -842,6 +845,7 @@ function MasterKnowledge({ categories }) {
             title: article.title ?? "",
             question: article.question,
             answer: article.answer,
+            department_ids: article.department_ids ?? [],
         });
         setNotice("");
         setError("");
@@ -889,6 +893,22 @@ function MasterKnowledge({ categories }) {
                     <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Pertanyaan
                         <textarea className="min-h-24 rounded-xl border border-[#aebfb6] bg-white px-3 py-2 font-normal text-[#183f37]" required value={form.question} onChange={(event) => setForm({ ...form, question: event.target.value })} />
                     </label>
+                    <div className="grid gap-1.5 rounded-xl border border-[#d4ddd6] bg-[#edf3ee] p-3">
+                        <label className="text-sm font-semibold text-[#315b50]" id="master-knowledge-departments-label">Berlaku untuk Divisi <span className="font-normal">(opsional)</span></label>
+                        <Select
+                            aria-labelledby="master-knowledge-departments-label"
+                            classNamePrefix="role-select"
+                            closeMenuOnSelect={false}
+                            inputId="master-knowledge-departments"
+                            isMulti
+                            noOptionsMessage={() => "Divisi tidak ditemukan."}
+                            onChange={(options) => setForm({ ...form, department_ids: (options ?? []).map((option) => option.value) })}
+                            options={departmentOptions}
+                            placeholder="Pilih satu atau lebih divisi..."
+                            value={departmentOptions.filter((option) => form.department_ids.includes(option.value))}
+                        />
+                        <p className="text-xs leading-5 text-[#587068]">Kosongkan agar Knowledge berlaku untuk semua divisi.</p>
+                    </div>
                     <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Jawaban
                         <Editor
                             init={responseEditorConfig}
@@ -916,6 +936,9 @@ function MasterKnowledge({ categories }) {
                             <article className="rounded-xl border border-[#d4ddd6] bg-white p-4" key={article.id}>
                                 <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-[#8a5b13]">{article.category_name}</p><h2 className="mt-1 font-semibold text-[#183f37]">{article.title || article.question}</h2></div><div className="flex gap-2"><button className="min-h-9 rounded-lg border border-[#aebfb6] px-3 text-xs font-semibold text-[#315b50] hover:bg-[#edf3ee]" type="button" onClick={() => editArticle(article)}>Edit</button><button className="min-h-9 rounded-lg border border-[#d8aaa0] px-3 text-xs font-semibold text-[#9b3b2a] hover:bg-[#fff4ee]" type="button" onClick={() => deleteArticle(article)}>Hapus</button></div></div>
                                 {article.title && <p className="mt-3 font-bold text-[#183f37]">{article.question}</p>}
+                                <div className="mt-3 flex flex-wrap gap-1.5">
+                                    {article.departments?.length ? article.departments.map((department) => <span className="rounded-full bg-[#edf3ee] px-2.5 py-1 text-xs font-semibold text-[#315b50]" key={department.id}>{department.name}</span>) : <span className="rounded-full bg-[#f3f0e9] px-2.5 py-1 text-xs font-semibold text-[#587068]">Semua divisi</span>}
+                                </div>
                                 <div
                                     className="mt-2 text-sm leading-6 text-[#49665d] [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
                                     dangerouslySetInnerHTML={{
@@ -1872,7 +1895,7 @@ function Categories({
                                         {sortLabel("status", "Status")}
                                     </button>
                                 </th>
-                                <th className="px-5 py-4 text-right font-semibold">
+                                <th className="px-5 py-4 text-left font-semibold">
                                     Aksi
                                 </th>
                             </tr>
@@ -4192,7 +4215,7 @@ export default function ManagementPortal() {
                             suggestions={suggestions}
                         />
                     ) : view === "knowledge" ? (
-                        <MasterKnowledge categories={categories} />
+                        <MasterKnowledge categories={categories} departments={knowledgeDepartments} />
                     ) : view === "reports" ? (
                         <Reports categories={categories} />
                     ) : view === "departments" ? (

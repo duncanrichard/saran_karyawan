@@ -31,7 +31,24 @@ class SuggestionController extends Controller
     public function knowledge(Request $request): JsonResponse
     {
         $data = $request->validate(['category_id' => ['nullable', 'uuid'], 'q' => ['nullable', 'string', 'max:120']]);
+        $departmentId = $request->user()->department_id;
         $articles = DB::table('knowledge_articles')
+            ->where(function ($query) use ($departmentId): void {
+                $query->whereNotExists(function ($assignments): void {
+                    $assignments->selectRaw('1')
+                        ->from('knowledge_article_departments as assignments')
+                        ->whereColumn('assignments.knowledge_article_id', 'knowledge_articles.id');
+                });
+
+                if ($departmentId) {
+                    $query->orWhereExists(function ($assignments) use ($departmentId): void {
+                        $assignments->selectRaw('1')
+                            ->from('knowledge_article_departments as assignments')
+                            ->whereColumn('assignments.knowledge_article_id', 'knowledge_articles.id')
+                            ->where('assignments.department_id', $departmentId);
+                    });
+                }
+            })
             ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('category_id', $categoryId))
             ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('title', 'ilike', "%{$term}%")->orWhere('question', 'ilike', "%{$term}%")->orWhere('answer', 'ilike', "%{$term}%")))
             ->orderByDesc('created_at')->limit(10)->get(['id', 'title', 'question', 'answer']);

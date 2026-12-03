@@ -138,12 +138,6 @@ function SuggestionSubmission({
         menuPortal: (base) => ({ ...base, zIndex: 60 }),
     };
     const searchKnowledge = () => {
-        if (!knowledgeCategory) {
-            setKnowledgeCriteria(null);
-            setKnowledgeArticles([]);
-            setKnowledgeError("Pilih kategori terlebih dahulu.");
-            return;
-        }
         if (!knowledgeQuery.trim()) {
             setKnowledgeCriteria(null);
             setKnowledgeArticles([]);
@@ -241,7 +235,7 @@ function SuggestionSubmission({
                         {mode === "knowledge" ? (
                             <section className="rounded-xl border border-[#d4ddd6] bg-white p-5">
                                 <h2 className="font-semibold text-[#183f37]">Cari Knowledge</h2>
-                                <p className="mt-1 text-sm leading-6 text-[#587068]">Pilih kategori terlebih dahulu, lalu masukkan kata kunci untuk melihat pertanyaan serta jawaban yang tersedia.</p>
+                                <p className="mt-1 text-sm leading-6 text-[#587068]">Masukkan kata kunci untuk melihat pertanyaan serta jawaban. Kategori bersifat opsional untuk mempersempit hasil.</p>
                                 <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                                     <input
                                         className={inputClass}
@@ -281,7 +275,7 @@ function SuggestionSubmission({
                                     />
                                     <button
                                         className="min-h-12 rounded-xl bg-[#183f37] px-5 text-sm font-semibold text-white hover:bg-[#315b50] disabled:cursor-not-allowed disabled:opacity-60"
-                                        disabled={!knowledgeCategory || !knowledgeQuery.trim()}
+                                        disabled={!knowledgeQuery.trim()}
                                         onClick={searchKnowledge}
                                         type="button"
                                     >
@@ -296,11 +290,10 @@ function SuggestionSubmission({
                                     <p className="mt-4 text-sm text-[#587068]">Memuat Knowledge...</p>
                                 ) : knowledgeCriteria && knowledgeArticles.length ? (
                                     <div className="mt-4 grid gap-3">
-                                        {knowledgeArticles.map((article, index) => (
+                                        {knowledgeArticles.map((article) => (
                                             <details
                                                 className="group rounded-xl border border-[#d4ddd6] bg-[#fbfaf6]"
                                                 key={article.id}
-                                                open={index === 0}
                                             >
                                                 <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-3 font-semibold text-[#183f37] marker:content-none">
                                                     <span>{(article.title || article.question).replaceAll("&nbsp;", " ")}</span>
@@ -339,7 +332,7 @@ function SuggestionSubmission({
                                 ) : knowledgeCriteria ? (
                                     <p className="mt-4 text-sm text-[#587068]">Belum ada Knowledge yang sesuai dengan pencarian Anda.</p>
                                 ) : (
-                                    <p className="mt-4 text-sm text-[#587068]">Pilih kategori, masukkan kata kunci, lalu pilih Cari untuk melihat Knowledge.</p>
+                                    <p className="mt-4 text-sm text-[#587068]">Masukkan kata kunci, lalu pilih Cari untuk melihat Knowledge. Pilih kategori bila ingin mempersempit hasil.</p>
                                 )}
                             </section>
                         ) : <>
