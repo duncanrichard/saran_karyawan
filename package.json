@@ -20,8 +20,11 @@
         "@laravel/multiplex": "^0.4.1"
     },
     "dependencies": {
+        "@tinymce/tinymce-react": "^6.3.1",
         "laravel-echo": "^2.6.3",
         "pusher-js": "^8.6.0",
-        "react-select": "^5.10.2"
+        "react-select": "^5.10.2",
+        "sanitize-html": "^2.18.2",
+        "tinymce": "^8.11.0"
     }
 }

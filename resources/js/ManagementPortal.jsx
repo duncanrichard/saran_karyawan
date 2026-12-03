@@ -2,8 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import Select from "react-select";
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
+import { Editor } from "@tinymce/tinymce-react";
+import "tinymce/tinymce";
+import "tinymce/icons/default";
+import "tinymce/themes/silver";
+import "tinymce/models/dom";
+import "tinymce/skins/ui/oxide/skin.css";
+import "tinymce/skins/content/default/content.css";
+import "tinymce/plugins/advlist";
+import "tinymce/plugins/autolink";
+import "tinymce/plugins/charmap";
+import "tinymce/plugins/code";
+import "tinymce/plugins/fullscreen";
+import "tinymce/plugins/help";
+import "tinymce/plugins/link";
+import "tinymce/plugins/lists";
+import "tinymce/plugins/searchreplace";
+import "tinymce/plugins/table";
+import "tinymce/plugins/visualblocks";
+import "tinymce/plugins/wordcount";
 import { collectLoginActivity } from "./loginActivity";
-
+import { responseHasText, sanitizeResponseHtml } from "./sanitizeResponseHtml";
 
 const initialAccount = {
     first_name: "",
@@ -246,7 +265,7 @@ function Login({ onLogin }) {
                                 </button>
                             </span>
                         </label>
-                        
+
                         <button
                             className="min-h-12 rounded-xl bg-[#f3c2aa] px-5 text-sm font-bold text-[#1e2534] hover:bg-[#ffe1d2] disabled:cursor-not-allowed disabled:opacity-60"
                             disabled={loading}
@@ -269,35 +288,158 @@ function Login({ onLogin }) {
     );
 }
 
-function TicketModal({ onClose, onReply, ticket }) {
+const responseEditorConfig = {
+    branding: false,
+    content_css: false,
+    content_style:
+        "body { font-family: Arial, sans-serif; font-size: 14px; color: #183f37; }",
+    height: 280,
+    license_key: "gpl",
+    menubar: false,
+    placeholder: "Tulis jawaban atau tindak lanjut untuk karyawan.",
+    plugins:
+        "advlist autolink charmap code fullscreen help link lists searchreplace table visualblocks wordcount",
+    skin: false,
+    toolbar:
+        "undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link table blockquote | removeformat code fullscreen",
+    toolbar_mode: "sliding",
+};
+
+function TicketDetailPage({
+    departments,
+    onBack,
+    onDeleteReply,
+    onLoadKnowledge,
+    onReply,
+    onUpdateReply,
+    ticket,
+}) {
     const [reply, setReply] = useState("");
     const [saving, setSaving] = useState(false);
+    const [editingMessageId, setEditingMessageId] = useState(null);
+    const [editingReply, setEditingReply] = useState("");
+    const [savingMessageId, setSavingMessageId] = useState(null);
+    const [publishAsKnowledge, setPublishAsKnowledge] = useState(false);
+    const [departmentIds, setDepartmentIds] = useState([]);
+    const [departmentSearch, setDepartmentSearch] = useState("");
+    const [knowledgeArticles, setKnowledgeArticles] = useState([]);
+    const [knowledgeQuery, setKnowledgeQuery] = useState("");
+    const [knowledgeSearch, setKnowledgeSearch] = useState("");
+    const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+    const [knowledgeError, setKnowledgeError] = useState("");
+    const [sendingKnowledgeId, setSendingKnowledgeId] = useState(null);
+    const departmentOptions = departments.map((department) => ({
+        value: department.id,
+        label: `${department.name} (${department.code})`,
+    }));
+    const visibleDepartmentOptions =
+        departmentSearch.trim().length >= 2
+            ? departmentOptions.filter((option) =>
+                  option.label
+                      .toLocaleLowerCase("id-ID")
+                      .includes(departmentSearch.trim().toLocaleLowerCase("id-ID")),
+              )
+            : [];
 
     useEffect(() => {
         const closeWithEscape = (event) => {
-            if (event.key === "Escape") onClose();
+            if (event.key === "Escape") onBack();
         };
         window.addEventListener("keydown", closeWithEscape);
         return () => window.removeEventListener("keydown", closeWithEscape);
-    }, [onClose]);
+    }, [onBack]);
+
+    useEffect(() => {
+        if (!knowledgeSearch) {
+            setKnowledgeArticles([]);
+            setKnowledgeError("");
+            setKnowledgeLoading(false);
+            return undefined;
+        }
+
+        let active = true;
+        setKnowledgeLoading(true);
+        setKnowledgeError("");
+        onLoadKnowledge(ticket.id, knowledgeSearch.query)
+            .then((articles) => {
+                if (active) setKnowledgeArticles(articles ?? []);
+            })
+            .catch((exception) => {
+                if (active) setKnowledgeError(exception.message);
+            })
+            .finally(() => {
+                if (active) setKnowledgeLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [knowledgeSearch, ticket.id]);
+
+    const searchKnowledge = () => {
+        if (!knowledgeQuery.trim()) {
+            setKnowledgeSearch("");
+            setKnowledgeError("Masukkan kata kunci untuk mencari Knowledge.");
+            return;
+        }
+        setKnowledgeSearch({ query: knowledgeQuery.trim() });
+    };
 
     const sendReply = async (event) => {
         event.preventDefault();
-        if (!reply.trim()) return;
+        if (!responseHasText(reply)) return;
         setSaving(true);
-        await onReply(ticket.id, reply.trim());
-        setReply("");
+        const sent = await onReply(ticket.id, sanitizeResponseHtml(reply), {
+            publish_as_knowledge: publishAsKnowledge,
+            department_ids: departmentIds,
+        });
+        if (sent) {
+            setReply("");
+            setPublishAsKnowledge(false);
+            setDepartmentIds([]);
+            onBack();
+        }
         setSaving(false);
     };
 
+    const sendKnowledgeReply = async (article) => {
+        setSendingKnowledgeId(article.id);
+        const sent = await onReply(ticket.id, article.answer, {});
+        if (sent) onBack();
+        setSendingKnowledgeId(null);
+    };
+
+    const saveEditedReply = async (messageId) => {
+        if (!responseHasText(editingReply)) return;
+        setSavingMessageId(messageId);
+        const saved = await onUpdateReply(
+            ticket.id,
+            messageId,
+            sanitizeResponseHtml(editingReply),
+        );
+        if (saved) {
+            setEditingMessageId(null);
+            setEditingReply("");
+        }
+        setSavingMessageId(null);
+    };
+
+    const deleteReply = async (messageId) => {
+        if (!window.confirm("Hapus respons ini? Knowledge terkait juga akan dihapus.")) return;
+        setSavingMessageId(messageId);
+        const deleted = await onDeleteReply(ticket.id, messageId);
+        if (deleted && editingMessageId === messageId) {
+            setEditingMessageId(null);
+            setEditingReply("");
+        }
+        setSavingMessageId(null);
+    };
+
     return (
-        <div
-            aria-modal="true"
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#0b0d14]/60 p-4 sm:p-8"
-            role="dialog"
+        <section
             aria-label={`Tiket ${ticket.ticket_number}`}
+            className="mx-auto w-full max-w-6xl py-1"
         >
-            <div className="mx-auto max-w-3xl rounded-[1.5rem] bg-[#fbfaf6] p-5 shadow-2xl sm:p-8">
+            <div className="rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-5 shadow-[0_15px_35px_rgba(43,65,57,0.06)] sm:p-8">
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <p className="text-xs font-bold tracking-wide text-[#b55234]">
@@ -308,12 +450,12 @@ function TicketModal({ onClose, onReply, ticket }) {
                         </h2>
                     </div>
                     <button
-                        aria-label="Tutup detail tiket"
+                        aria-label="Kembali ke semua tiket"
                         className="min-h-11 rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
-                        onClick={onClose}
+                        onClick={onBack}
                         type="button"
                     >
-                        Tutup
+                        ← Kembali
                     </button>
                 </div>
                 <div className="mt-6 flex flex-wrap gap-2">
@@ -343,9 +485,7 @@ function TicketModal({ onClose, onReply, ticket }) {
                         </span>
                     </p>
                 </div>
-                <p className="mt-6 whitespace-pre-line text-sm leading-7 text-[#49665d]">
-                    {ticket.details}
-                </p>
+                <div className="mt-6 text-sm leading-7 text-[#49665d] [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6" dangerouslySetInnerHTML={{ __html: ticket.details }} />
                 {ticket.attachments?.length > 0 && (
                     <div className="mt-6 flex flex-wrap gap-2">
                         {ticket.attachments.map((attachment) => (
@@ -376,34 +516,232 @@ function TicketModal({ onClose, onReply, ticket }) {
                                     className="rounded-xl border border-[#d4ddd6] bg-white p-4"
                                     key={message.id}
                                 >
-                                    <p className="text-xs font-bold text-[#315b50]">
-                                        {message.sender?.first_name ??
-                                            "Management"}{" "}
-                                        {message.sender?.last_name ?? ""}
-                                    </p>
-                                    <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#49665d]">
-                                        {message.body}
-                                    </p>
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <p className="text-xs font-bold text-[#315b50]">
+                                            {message.sender?.first_name ??
+                                                "Management"}{" "}
+                                            {message.sender?.last_name ?? ""}
+                                        </p>
+                                        <div className="flex gap-2">
+                                            <button
+                                                className="min-h-9 rounded-lg border border-[#aebfb6] px-3 text-xs font-semibold text-[#315b50] hover:bg-[#edf3ee] disabled:opacity-60"
+                                                disabled={savingMessageId === message.id}
+                                                onClick={() => {
+                                                    setEditingMessageId(message.id);
+                                                    setEditingReply(message.body);
+                                                }}
+                                                type="button"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                className="min-h-9 rounded-lg border border-[#d8aaa0] px-3 text-xs font-semibold text-[#9b3b2a] hover:bg-[#fff4ee] disabled:opacity-60"
+                                                disabled={savingMessageId === message.id}
+                                                onClick={() => deleteReply(message.id)}
+                                                type="button"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {editingMessageId === message.id ? (
+                                        <div className="mt-3 grid gap-3">
+                                            <Editor
+                                                init={responseEditorConfig}
+                                                licenseKey="gpl"
+                                                onEditorChange={setEditingReply}
+                                                value={editingReply}
+                                            />
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    className="min-h-10 rounded-lg bg-[#183f37] px-3 text-sm font-semibold text-white hover:bg-[#315b50] disabled:opacity-60"
+                                                    disabled={
+                                                        savingMessageId === message.id ||
+                                                        !responseHasText(editingReply)
+                                                    }
+                                                    onClick={() => saveEditedReply(message.id)}
+                                                    type="button"
+                                                >
+                                                    Simpan perubahan
+                                                </button>
+                                                <button
+                                                    className="min-h-10 rounded-lg border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
+                                                    disabled={savingMessageId === message.id}
+                                                    onClick={() => {
+                                                        setEditingMessageId(null);
+                                                        setEditingReply("");
+                                                    }}
+                                                    type="button"
+                                                >
+                                                    Batal
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div
+                                            className="mt-2 text-sm leading-6 text-[#49665d] [&_blockquote]:border-l-4 [&_blockquote]:border-[#aebfb6] [&_blockquote]:pl-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#d4ddd6] [&_td]:p-2 [&_th]:border [&_th]:border-[#d4ddd6] [&_th]:bg-[#edf3ee] [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6"
+                                            dangerouslySetInnerHTML={{
+                                                __html: sanitizeResponseHtml(message.body),
+                                            }}
+                                        />
+                                    )}
                                 </article>
                             ))
                         )}
                     </div>
+                    <section className="mt-6 rounded-xl border border-[#d4ddd6] bg-[#edf3ee] p-4" aria-labelledby="knowledge-reply-title">
+                        <h4 className="font-semibold text-[#183f37]" id="knowledge-reply-title">
+                            Gunakan jawaban dari Knowledge
+                        </h4>
+                        <p className="mt-1 text-sm leading-6 text-[#587068]">
+                            Pilih jawaban yang sesuai kategori tiket ini. Jawaban dikirim apa adanya dan artikel sumber tidak diubah.
+                        </p>
+                        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                            <label className="sr-only" htmlFor="knowledge-search">
+                                Cari Knowledge
+                            </label>
+                            <input
+                                className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#aebfb6] bg-white px-3 text-sm text-[#183f37] placeholder:text-[#587068] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315b50]"
+                                id="knowledge-search"
+                                onChange={(event) => setKnowledgeQuery(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key === "Enter") {
+                                        event.preventDefault();
+                                        searchKnowledge();
+                                    }
+                                }}
+                                placeholder="Cari kata kunci, misalnya: lampu ruang kerja"
+                                type="search"
+                                value={knowledgeQuery}
+                            />
+                            <button
+                                className="min-h-11 rounded-lg bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] disabled:cursor-not-allowed disabled:opacity-60"
+                                disabled={!knowledgeQuery.trim()}
+                                onClick={searchKnowledge}
+                                type="button"
+                            >
+                                Cari
+                            </button>
+                        </div>
+                        {knowledgeError ? (
+                            <p className="mt-3 rounded-lg border border-[#e8c4b3] bg-[#fff4ee] px-3 py-2 text-sm text-[#9b3b2a]">
+                                {knowledgeError}
+                            </p>
+                        ) : knowledgeLoading ? (
+                            <p className="mt-3 text-sm text-[#587068]">Memuat Knowledge...</p>
+                        ) : knowledgeSearch && knowledgeArticles.length ? (
+                            <ul className="mt-3 grid gap-3">
+                                {knowledgeArticles.map((article, index) => (
+                                    <li key={article.id}>
+                                        <details
+                                            className="group rounded-lg border border-[#c7d5ca] bg-white"
+                                            open={index === 0}
+                                        >
+                                            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-4 px-3 py-2.5 font-semibold text-[#183f37] marker:content-none">
+                                                <span>{(article.title || article.question).replaceAll("&nbsp;", " ")}</span>
+                                                <span aria-hidden="true" className="text-xl text-[#315b50] group-open:hidden">+</span>
+                                                <span aria-hidden="true" className="hidden text-xl text-[#315b50] group-open:inline">−</span>
+                                            </summary>
+                                            <div className="border-t border-[#e0e7e1] px-3 py-3">
+                                                {article.title && (
+                                                    <p className="text-sm font-bold leading-6 text-[#183f37]">
+                                                        {article.question.replaceAll("&nbsp;", " ")}
+                                                    </p>
+                                                )}
+                                                <div
+                                                    className={`${article.title ? "mt-3" : ""} text-sm leading-6 text-[#49665d] [&_blockquote]:border-l-4 [&_blockquote]:border-[#aebfb6] [&_blockquote]:pl-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#d4ddd6] [&_td]:p-2 [&_th]:border [&_th]:border-[#d4ddd6] [&_th]:bg-[#edf3ee] [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6`}
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: sanitizeResponseHtml(article.answer),
+                                                    }}
+                                                />
+                                                <button
+                                                    className="mt-3 min-h-11 rounded-lg bg-[#183f37] px-3 text-sm font-semibold text-white hover:bg-[#315b50] disabled:cursor-not-allowed disabled:opacity-60"
+                                                    disabled={sendingKnowledgeId !== null || saving}
+                                                    onClick={() => sendKnowledgeReply(article)}
+                                                    type="button"
+                                                >
+                                                    {sendingKnowledgeId === article.id ? "Mengirim..." : "Kirim jawaban ini"}
+                                                </button>
+                                            </div>
+                                        </details>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : knowledgeSearch ? (
+                            <p className="mt-3 text-sm text-[#587068]">Belum ada Knowledge untuk kategori tiket ini. Tulis respons manual di bawah.</p>
+                        ) : (
+                            <p className="mt-3 text-sm text-[#587068]">Masukkan kata kunci untuk menampilkan pertanyaan dan jawaban Knowledge.</p>
+                        )}
+                    </section>
                     <form className="mt-4 grid gap-3" onSubmit={sendReply}>
-                        <label className="grid gap-2 text-sm font-semibold">
+                        <div className="grid gap-2 text-sm font-semibold">
                             Tulis respons
-                            <textarea
-                                className="min-h-28 rounded-xl border border-[#aebfb6] bg-white p-3 font-normal text-[#183f37]"
-                                maxLength="3000"
-                                onChange={(event) =>
-                                    setReply(event.target.value)
-                                }
-                                placeholder="Tulis jawaban atau tindak lanjut untuk karyawan."
+                            <Editor
+                                init={responseEditorConfig}
+                                licenseKey="gpl"
+                                onEditorChange={setReply}
                                 value={reply}
                             />
+                        </div>
+                        <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm font-semibold text-[#315b50]">
+                            <input
+                                checked={publishAsKnowledge}
+                                onChange={(event) => {
+                                    setPublishAsKnowledge(event.target.checked);
+                                    if (!event.target.checked) setDepartmentIds([]);
+                                }}
+                                type="checkbox"
+                            />
+                            Jadikan pertanyaan ini sebagai Knowledge
                         </label>
+                        <div className="grid gap-2 rounded-xl border border-[#d4ddd6] bg-[#edf3ee] p-3">
+                            <label
+                                className="text-sm font-semibold text-[#315b50]"
+                                id="knowledge-departments-label"
+                            >
+                                Berlaku untuk Divisi
+                            </label>
+                            <Select
+                                aria-labelledby="knowledge-departments-label"
+                                classNamePrefix="role-select"
+                                closeMenuOnSelect={false}
+                                inputId="knowledge-departments"
+                                isMulti
+                                noOptionsMessage={() =>
+                                    departmentSearch.trim().length < 2
+                                        ? "Ketik minimal 2 huruf untuk mencari divisi."
+                                        : "Divisi tidak ditemukan."
+                                }
+                                onInputChange={(inputValue, { action }) => {
+                                    if (action === "input-change")
+                                        setDepartmentSearch(inputValue);
+                                    return inputValue;
+                                }}
+                                onMenuClose={() => setDepartmentSearch("")}
+                                onMenuOpen={() => setDepartmentSearch("")}
+                                onChange={(options) => {
+                                    const ids = (options ?? []).map(
+                                        (option) => option.value,
+                                    );
+                                    setDepartmentIds(ids);
+                                    if (ids.length) setPublishAsKnowledge(true);
+                                }}
+                                options={visibleDepartmentOptions}
+                                placeholder="Pilih satu atau lebih divisi..."
+                                value={departmentOptions.filter((option) =>
+                                    departmentIds.includes(option.value),
+                                )}
+                            />
+                            <p className="text-xs leading-5 text-[#587068]">
+                                Pilih divisi bila Knowledge hanya berlaku untuk divisi tertentu. Kosongkan untuk semua divisi.
+                            </p>
+                        </div>
                         <button
                             className="min-h-11 justify-self-start rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] disabled:opacity-60"
-                            disabled={saving || !reply.trim()}
+                            disabled={
+                                saving ||
+                                !responseHasText(reply)
+                            }
                             type="submit"
                         >
                             Kirim respons
@@ -411,7 +749,167 @@ function TicketModal({ onClose, onReply, ticket }) {
                     </form>
                 </section>
             </div>
-        </div>
+        </section>
+    );
+}
+
+function MasterKnowledge({ categories }) {
+    const emptyForm = { category_id: "", title: "", question: "", answer: "" };
+    const [articles, setArticles] = useState([]);
+    const [form, setForm] = useState(emptyForm);
+    const [editingId, setEditingId] = useState(null);
+    const [query, setQuery] = useState("");
+    const [categoryFilter, setCategoryFilter] = useState("");
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0 });
+    const [notice, setNotice] = useState("");
+    const [error, setError] = useState("");
+    const [saving, setSaving] = useState(false);
+
+    const loadArticles = async (targetPage = page) => {
+        const params = new URLSearchParams({ page: String(targetPage) });
+        if (query.trim()) params.set("q", query.trim());
+        if (categoryFilter) params.set("category_id", categoryFilter);
+        try {
+            setError("");
+            const data = await jsonRequest(`/management/knowledge?${params.toString()}`);
+            setArticles(data.articles ?? []);
+            setPagination(data.pagination ?? { current_page: 1, last_page: 1, total: 0 });
+        } catch (exception) {
+            setError(exception.message);
+        }
+    };
+
+    useEffect(() => {
+        setPage(1);
+        loadArticles(1);
+    }, [categoryFilter]);
+
+    const saveArticle = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        setError("");
+        try {
+            await jsonRequest(
+                editingId ? `/management/knowledge/${editingId}` : "/management/knowledge",
+                {
+                    method: editingId ? "PATCH" : "POST",
+                    body: JSON.stringify(form),
+                },
+            );
+            setNotice(editingId ? "Knowledge berhasil diperbarui." : "Knowledge berhasil ditambahkan.");
+            setForm(emptyForm);
+            setEditingId(null);
+            await loadArticles();
+        } catch (exception) {
+            setError(exception.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const editArticle = (article) => {
+        setEditingId(article.id);
+        setForm({
+            category_id: article.category_id,
+            title: article.title ?? "",
+            question: article.question,
+            answer: article.answer,
+        });
+        setNotice("");
+        setError("");
+    };
+
+    const deleteArticle = async (article) => {
+        if (!window.confirm(`Hapus Knowledge “${article.title || article.question}”?`)) return;
+        try {
+            await jsonRequest(`/management/knowledge/${article.id}`, { method: "DELETE" });
+            setNotice("Knowledge berhasil dihapus.");
+            if (editingId === article.id) {
+                setEditingId(null);
+                setForm(emptyForm);
+            }
+            await loadArticles();
+        } catch (exception) {
+            setError(exception.message);
+        }
+    };
+
+    return (
+        <section>
+            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">MASTER DATA</p>
+            <h1 className="mt-2 font-serif text-4xl font-bold">Master Knowledge</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#587068]">
+                Kelola pertanyaan dan jawaban yang dapat digunakan kembali saat merespons tiket.
+            </p>
+            <Notice type="success">{notice}</Notice>
+            <Notice>{error}</Notice>
+            <div className="mt-7 grid gap-6 xl:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.2fr)]">
+                <form className="grid h-fit gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5" onSubmit={saveArticle}>
+                    <div>
+                        <h2 className="font-serif text-2xl font-bold">{editingId ? "Edit Knowledge" : "Tambah Knowledge"}</h2>
+                        <p className="mt-1 text-sm text-[#587068]">Pilih kategori lalu isi pertanyaan dan jawabannya.</p>
+                    </div>
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Kategori
+                        <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal text-[#183f37]" required value={form.category_id} onChange={(event) => setForm({ ...form, category_id: event.target.value })}>
+                            <option value="">Pilih kategori</option>
+                            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </select>
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Judul <span className="font-normal text-[#587068]">(opsional)</span>
+                        <input className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal text-[#183f37]" maxLength="255" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Contoh: Pengajuan seragam kerja" />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Pertanyaan
+                        <textarea className="min-h-24 rounded-xl border border-[#aebfb6] bg-white px-3 py-2 font-normal text-[#183f37]" required value={form.question} onChange={(event) => setForm({ ...form, question: event.target.value })} />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Jawaban
+                        <Editor
+                            init={responseEditorConfig}
+                            licenseKey="gpl"
+                            onEditorChange={(value) => setForm({ ...form, answer: value })}
+                            value={form.answer}
+                        />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                        <button className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] disabled:opacity-60" disabled={saving} type="submit">{saving ? "Menyimpan..." : editingId ? "Simpan perubahan" : "Tambah Knowledge"}</button>
+                        {editingId && <button className="min-h-11 rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" type="button" onClick={() => { setEditingId(null); setForm(emptyForm); }}>Batal</button>}
+                    </div>
+                </form>
+                <section className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5">
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                        <input className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm text-[#183f37]" placeholder="Cari pertanyaan atau jawaban..." value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); loadArticles(); } }} />
+                        <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm text-[#183f37]" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                            <option value="">Semua kategori</option>
+                            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                        </select>
+                        <button className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]" type="button" onClick={() => { setPage(1); loadArticles(1); }}>Cari</button>
+                    </div>
+                    <div className="mt-5 grid gap-3">
+                        {articles.length ? articles.map((article) => (
+                            <article className="rounded-xl border border-[#d4ddd6] bg-white p-4" key={article.id}>
+                                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-[#8a5b13]">{article.category_name}</p><h2 className="mt-1 font-semibold text-[#183f37]">{article.title || article.question}</h2></div><div className="flex gap-2"><button className="min-h-9 rounded-lg border border-[#aebfb6] px-3 text-xs font-semibold text-[#315b50] hover:bg-[#edf3ee]" type="button" onClick={() => editArticle(article)}>Edit</button><button className="min-h-9 rounded-lg border border-[#d8aaa0] px-3 text-xs font-semibold text-[#9b3b2a] hover:bg-[#fff4ee]" type="button" onClick={() => deleteArticle(article)}>Hapus</button></div></div>
+                                {article.title && <p className="mt-3 font-bold text-[#183f37]">{article.question}</p>}
+                                <div
+                                    className="mt-2 text-sm leading-6 text-[#49665d] [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"
+                                    dangerouslySetInnerHTML={{
+                                        __html: sanitizeResponseHtml(article.answer),
+                                    }}
+                                />
+                            </article>
+                        )) : <p className="py-10 text-center text-sm text-[#587068]">Belum ada Knowledge pada kategori yang tersedia.</p>}
+                    </div>
+                    {pagination.last_page > 1 && (
+                        <nav aria-label="Halaman Knowledge" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#d4ddd6] pt-4">
+                            <p className="text-sm text-[#587068]">Halaman {pagination.current_page} dari {pagination.last_page} · {pagination.total} Knowledge</p>
+                            <div className="flex gap-2">
+                                <button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] disabled:cursor-not-allowed disabled:opacity-50" disabled={pagination.current_page === 1} type="button" onClick={() => { const nextPage = page - 1; setPage(nextPage); loadArticles(nextPage); }}>Sebelumnya</button>
+                                <button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] disabled:cursor-not-allowed disabled:opacity-50" disabled={pagination.current_page === pagination.last_page} type="button" onClick={() => { const nextPage = page + 1; setPage(nextPage); loadArticles(nextPage); }}>Berikutnya</button>
+                            </div>
+                        </nav>
+                    )}
+                </section>
+            </div>
+        </section>
     );
 }
 
@@ -583,11 +1081,148 @@ function ActivityLogs() {
 
     return (
         <section>
-            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">SUPER ADMIN</p>
-            <h1 className="mt-2 font-serif text-4xl font-bold">Log aktivitas</h1>
-            <p className="mt-2 text-sm leading-6 text-[#587068]">Riwayat login akun, perangkat, IP, dan lokasi GPS jika pengguna memberikan izin.</p>
+            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">
+                SUPER ADMIN
+            </p>
+            <h1 className="mt-2 font-serif text-4xl font-bold">
+                Log aktivitas
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-[#587068]">
+                Riwayat login akun, perangkat, IP, dan lokasi GPS jika pengguna
+                memberikan izin.
+            </p>
             {error && <Notice>{error}</Notice>}
-            {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat log aktivitas...</p> : <section className="mt-6 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><div className="sm:hidden">{activityLogs.length ? activityLogs.map((item) => <article className="border-b border-[#e0e7e1] p-4 last:border-b-0" key={item.id}><div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold text-[#183f37]">{item.username}</p><time className="shrink-0 text-right text-xs leading-4 text-[#587068]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</time></div><dl className="mt-4 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm leading-5"><dt className="font-semibold text-[#49665d]">Perangkat</dt><dd className="break-words text-[#183f37]">{item.device || "Perangkat tidak tersedia"}</dd><dt className="font-semibold text-[#49665d]">IP</dt><dd className="break-all text-[#183f37]">{item.ip_address || "-"}</dd><dt className="font-semibold text-[#49665d]">Lokasi</dt><dd className="break-words text-[#183f37]">{location(item)}</dd></dl></article>) : <p className="px-5 py-10 text-center text-sm text-[#587068]">Belum ada aktivitas login yang tercatat.</p>}</div><div className="hidden overflow-x-auto sm:block"><table className="min-w-[60rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr><th className="px-5 py-4 font-semibold">Waktu</th><th className="px-5 py-4 font-semibold">Akun</th><th className="px-5 py-4 font-semibold">Perangkat</th><th className="px-5 py-4 font-semibold">IP</th><th className="px-5 py-4 font-semibold">Lokasi</th></tr></thead><tbody>{activityLogs.length ? activityLogs.map((item) => <tr className="border-b border-[#e0e7e1] last:border-b-0" key={item.id}><td className="whitespace-nowrap px-5 py-4 text-[#49665d]">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</td><td className="px-5 py-4 font-semibold text-[#183f37]">{item.username}</td><td className="px-5 py-4 text-[#49665d]">{item.device || "Perangkat tidak tersedia"}</td><td className="px-5 py-4 text-[#49665d]">{item.ip_address || "-"}</td><td className="px-5 py-4 text-[#49665d]">{location(item)}</td></tr>) : <tr><td className="px-5 py-10 text-center text-sm text-[#587068]" colSpan="5">Belum ada aktivitas login yang tercatat.</td></tr>}</tbody></table></div></section>}
+            {loading ? (
+                <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">
+                    Memuat log aktivitas...
+                </p>
+            ) : (
+                <section className="mt-6 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
+                    <div className="sm:hidden">
+                        {activityLogs.length ? (
+                            activityLogs.map((item) => (
+                                <article
+                                    className="border-b border-[#e0e7e1] p-4 last:border-b-0"
+                                    key={item.id}
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <p className="min-w-0 break-words font-semibold text-[#183f37]">
+                                            {item.username}
+                                        </p>
+                                        <time className="shrink-0 text-right text-xs leading-4 text-[#587068]">
+                                            {new Intl.DateTimeFormat("id-ID", {
+                                                dateStyle: "medium",
+                                                timeStyle: "short",
+                                            }).format(
+                                                new Date(item.created_at),
+                                            )}
+                                        </time>
+                                    </div>
+                                    <dl className="mt-4 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm leading-5">
+                                        <dt className="font-semibold text-[#49665d]">
+                                            Perangkat
+                                        </dt>
+                                        <dd className="break-words text-[#183f37]">
+                                            {item.device ||
+                                                "Perangkat tidak tersedia"}
+                                        </dd>
+                                        <dt className="font-semibold text-[#49665d]">
+                                            IP
+                                        </dt>
+                                        <dd className="break-all text-[#183f37]">
+                                            {item.ip_address || "-"}
+                                        </dd>
+                                        <dt className="font-semibold text-[#49665d]">
+                                            Lokasi
+                                        </dt>
+                                        <dd className="break-words text-[#183f37]">
+                                            {location(item)}
+                                        </dd>
+                                    </dl>
+                                </article>
+                            ))
+                        ) : (
+                            <p className="px-5 py-10 text-center text-sm text-[#587068]">
+                                Belum ada aktivitas login yang tercatat.
+                            </p>
+                        )}
+                    </div>
+                    <div className="hidden overflow-x-auto sm:block">
+                        <table className="min-w-[60rem] w-full border-collapse text-left text-sm">
+                            <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
+                                <tr>
+                                    <th className="w-16 px-5 py-4 font-semibold">
+                                        No.
+                                    </th>
+                                    <th className="px-5 py-4 font-semibold">
+                                        Waktu
+                                    </th>
+                                    <th className="px-5 py-4 font-semibold">
+                                        Akun
+                                    </th>
+                                    <th className="px-5 py-4 font-semibold">
+                                        Perangkat
+                                    </th>
+                                    <th className="px-5 py-4 font-semibold">
+                                        IP
+                                    </th>
+                                    <th className="px-5 py-4 font-semibold">
+                                        Lokasi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {activityLogs.length ? (
+                                    activityLogs.map((item, index) => (
+                                        <tr
+                                            className="border-b border-[#e0e7e1] last:border-b-0"
+                                            key={item.id}
+                                        >
+                                            <td className="px-5 py-4 font-semibold text-[#49665d]">
+                                                {index + 1}
+                                            </td>
+                                            <td className="whitespace-nowrap px-5 py-4 text-[#49665d]">
+                                                {new Intl.DateTimeFormat(
+                                                    "id-ID",
+                                                    {
+                                                        dateStyle: "medium",
+                                                        timeStyle: "short",
+                                                    },
+                                                ).format(
+                                                    new Date(item.created_at),
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-4 font-semibold text-[#183f37]">
+                                                {item.username}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#49665d]">
+                                                {item.device ||
+                                                    "Perangkat tidak tersedia"}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#49665d]">
+                                                {item.ip_address || "-"}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#49665d]">
+                                                {location(item)}
+                                            </td>
+                                        </tr>
+                                    ))
+                                ) : (
+                                    <tr>
+                                        <td
+                                            className="px-5 py-10 text-center text-sm text-[#587068]"
+                                            colSpan="6"
+                                        >
+                                            Belum ada aktivitas login yang
+                                            tercatat.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
         </section>
     );
 }
@@ -802,9 +1437,6 @@ function Tickets({
                     </label>
                 </div>
                 <div className="grid gap-1.5 sm:col-span-2 lg:col-span-3 2xl:col-span-1">
-                    <span className="text-xs font-semibold text-[#49665d]">
-                        Aksi
-                    </span>
                     <button
                         className="min-h-11 w-full rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742]"
                         type="submit"
@@ -825,9 +1457,16 @@ function Tickets({
                             key={item.id}
                         >
                             <div className="min-w-0">
-                                <p className="text-xs font-bold tracking-wide text-[#b55234]">
-                                    {item.ticket_number}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-xs font-bold tracking-wide text-[#b55234]">
+                                        {item.ticket_number}
+                                    </p>
+                                    {item.management_responses_count === 0 && (
+                                        <span className="inline-flex items-center rounded-full bg-[#fff0f0] px-2.5 py-1 text-xs font-bold text-[#a22c2c]">
+                                            Belum direspons
+                                        </span>
+                                    )}
+                                </div>
                                 <h2 className="mt-1 truncate font-serif text-xl font-bold">
                                     {item.title}
                                 </h2>
@@ -1396,6 +2035,186 @@ function Categories({
     );
 }
 
+function Departments({ departments, onCreate, onUpdate }) {
+    const [form, setForm] = useState({ name: "", code: "" });
+    const [editingDepartment, setEditingDepartment] = useState(null);
+    const [editForm, setEditForm] = useState({
+        name: "",
+        code: "",
+        is_active: true,
+    });
+
+    const startEditing = (department) => {
+        setEditingDepartment(department);
+        setEditForm({
+            name: department.name,
+            code: department.code,
+            is_active: department.is_active,
+        });
+    };
+
+    useEffect(() => {
+        if (!editingDepartment) return undefined;
+        const closeWithEscape = (event) => {
+            if (event.key === "Escape") setEditingDepartment(null);
+        };
+        window.addEventListener("keydown", closeWithEscape);
+        return () => window.removeEventListener("keydown", closeWithEscape);
+    }, [editingDepartment]);
+
+    return (
+        <section>
+            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">
+                MASTER DATA
+            </p>
+            <h1 className="mt-2 font-serif text-4xl font-bold">Divisi</h1>
+            <p className="mt-2 text-sm leading-6 text-[#587068]">
+                Kelola divisi yang digunakan untuk mengelompokkan data karyawan
+                dan masukan.
+            </p>
+            <form
+                className="mt-7 grid gap-3 rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-5 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    onCreate(form);
+                    setForm({ name: "", code: "" });
+                }}
+            >
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">
+                    Nama divisi
+                    <input
+                        className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal"
+                        onChange={(event) =>
+                            setForm({ ...form, name: event.target.value })
+                        }
+                        required
+                        value={form.name}
+                    />
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">
+                    Kode divisi
+                    <input
+                        className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal uppercase"
+                        maxLength="20"
+                        onChange={(event) =>
+                            setForm({
+                                ...form,
+                                code: event.target.value.toUpperCase(),
+                            })
+                        }
+                        required
+                        value={form.code}
+                    />
+                </label>
+                <button
+                    className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742]"
+                    type="submit"
+                >
+                    Tambah divisi
+                </button>
+            </form>
+            <section
+                aria-label="Daftar divisi"
+                className="mt-5 overflow-hidden rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"
+            >
+                {departments.length ? (
+                    <ul className="divide-y divide-[#e0e7e1]">
+                        {departments.map((department) => (
+                            <li
+                                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                                key={department.id}
+                            >
+                                <div>
+                                    <h2 className="font-semibold text-[#183f37]">
+                                        {department.name}
+                                    </h2>
+                                    <p className="mt-1 text-sm text-[#587068]">
+                                        Kode: {department.code} · {department.is_active ? "Aktif" : "Nonaktif"}
+                                    </p>
+                                </div>
+                                <button
+                                    className="min-h-11 self-start rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742] sm:self-auto"
+                                    onClick={() => startEditing(department)}
+                                    type="button"
+                                >
+                                    Edit
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="px-5 py-10 text-center text-sm text-[#587068]">
+                        Belum ada divisi. Tambahkan divisi pertama melalui form di atas.
+                    </p>
+                )}
+            </section>
+            {editingDepartment && (
+                <div
+                    aria-label={`Edit divisi ${editingDepartment.name}`}
+                    aria-modal="true"
+                    className="fixed inset-0 z-50 grid place-items-center bg-[#183f37]/55 p-4"
+                    role="dialog"
+                >
+                    <section className="w-full max-w-lg rounded-2xl bg-[#fbfaf6] p-5 shadow-2xl sm:p-7">
+                        <h2 className="font-serif text-3xl font-bold">Edit divisi</h2>
+                        <form
+                            className="mt-6 grid gap-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                onUpdate(editingDepartment, editForm);
+                                setEditingDepartment(null);
+                            }}
+                        >
+                            <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">
+                                Nama divisi
+                                <input
+                                    className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal"
+                                    onChange={(event) => setEditForm({ ...editForm, name: event.target.value })}
+                                    required
+                                    value={editForm.name}
+                                />
+                            </label>
+                            <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">
+                                Kode divisi
+                                <input
+                                    className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal uppercase"
+                                    maxLength="20"
+                                    onChange={(event) => setEditForm({ ...editForm, code: event.target.value.toUpperCase() })}
+                                    required
+                                    value={editForm.code}
+                                />
+                            </label>
+                            <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm font-semibold text-[#49665d]">
+                                <input
+                                    checked={editForm.is_active}
+                                    onChange={(event) => setEditForm({ ...editForm, is_active: event.target.checked })}
+                                    type="checkbox"
+                                />
+                                Divisi aktif
+                            </label>
+                            <div className="mt-3 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                                <button
+                                    className="min-h-11 rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
+                                    onClick={() => setEditingDepartment(null)}
+                                    type="button"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]"
+                                    type="submit"
+                                >
+                                    Simpan perubahan
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
+        </section>
+    );
+}
+
 function Accounts({ categories, onCreate, onUpdate, roles, users }) {
     const [form, setForm] = useState(initialAccount);
     const [showCreatePassword, setShowCreatePassword] = useState({
@@ -1409,7 +2228,10 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [editingAccount, setEditingAccount] = useState(null);
     const managementRoleOptions = roles
-        .filter((role) => !["employee", "management", "super_admin"].includes(role.name))
+        .filter(
+            (role) =>
+                !["employee", "management", "super_admin"].includes(role.name),
+        )
         .map((role) => ({ value: role.id, label: role.name }));
     const access = {
         employee: "Tiket milik sendiri",
@@ -1419,10 +2241,18 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
     const draftFor = (account) =>
         drafts[account.id] ?? {
             role: account.role,
-            accesses: (account.roles?.map((role) => role.name).filter((name) => ["employee", "management"].includes(name)) ?? [account.role]),
-            role_id: (account.roles ?? []).find(
-                (role) => !["employee", "management", "super_admin"].includes(role.name),
-            )?.id ?? "",
+            accesses: account.roles
+                ?.map((role) => role.name)
+                .filter((name) =>
+                    ["employee", "management"].includes(name),
+                ) ?? [account.role],
+            role_id:
+                (account.roles ?? []).find(
+                    (role) =>
+                        !["employee", "management", "super_admin"].includes(
+                            role.name,
+                        ),
+                )?.id ?? "",
             is_active: account.is_active,
             category_ids: (account.handled_categories ?? []).map(
                 (category) => category.id,
@@ -1437,7 +2267,9 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
         const draft = draftFor(account);
         onUpdate(account, {
             accesses: draft.accesses,
-            role_id: draft.accesses.includes("management") ? draft.role_id || null : null,
+            role_id: draft.accesses.includes("management")
+                ? draft.role_id || null
+                : null,
             is_active: draft.is_active,
             category_ids: draft.accesses.includes("management")
                 ? draft.category_ids
@@ -1450,19 +2282,37 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
             : [...categoryIds, categoryId];
     const filteredUsers = users.filter((account) =>
         [account.first_name, account.last_name, account.username, account.email]
-            .filter(Boolean).join(" ").toLocaleLowerCase("id-ID")
+            .filter(Boolean)
+            .join(" ")
+            .toLocaleLowerCase("id-ID")
             .includes(search.trim().toLocaleLowerCase("id-ID")),
     );
     const sortedUsers = [...filteredUsers].sort((left, right) => {
-        const value = (account) => sort.key === "name" ? `${account.first_name} ${account.last_name}` : account[sort.key] ?? "";
-        const result = String(value(left)).localeCompare(String(value(right)), "id-ID");
+        const value = (account) =>
+            sort.key === "name"
+                ? `${account.first_name} ${account.last_name}`
+                : (account[sort.key] ?? "");
+        const result = String(value(left)).localeCompare(
+            String(value(right)),
+            "id-ID",
+        );
         return sort.direction === "asc" ? result : -result;
     });
     const rowsPerPage = 5;
     const pageCount = Math.max(1, Math.ceil(sortedUsers.length / rowsPerPage));
     const currentPage = Math.min(page, pageCount);
-    const visibleUsers = sortedUsers.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
-    const updateSort = (key) => setSort((current) => ({ key, direction: current.key === key && current.direction === "asc" ? "desc" : "asc" }));
+    const visibleUsers = sortedUsers.slice(
+        (currentPage - 1) * rowsPerPage,
+        currentPage * rowsPerPage,
+    );
+    const updateSort = (key) =>
+        setSort((current) => ({
+            key,
+            direction:
+                current.key === key && current.direction === "asc"
+                    ? "desc"
+                    : "asc",
+        }));
     const accountTypeLabel = (role) =>
         ({
             employee: "Karyawan",
@@ -1471,7 +2321,11 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
         })[role] ?? role;
     const accountAccesses = (account) => {
         if (account.role === "super_admin") return ["super_admin"];
-        const roles = account.roles?.map((role) => role.name).filter((role) => ["employee", "management"].includes(role)) ?? [];
+        const roles =
+            account.roles
+                ?.map((role) => role.name)
+                .filter((role) => ["employee", "management"].includes(role)) ??
+            [];
         return roles.length ? roles : [account.role];
     };
     const createdAt = (date) =>
@@ -1586,32 +2440,195 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
                     </label>
                     <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">
                         Password
-                        <span className="flex min-h-11 overflow-hidden rounded-xl border border-[#aebfb6] bg-white focus-within:border-[#315b50] focus-within:ring-2 focus-within:ring-[#315b50]/20"><input className="min-w-0 flex-1 bg-transparent px-3 text-sm font-normal outline-none" minLength="12" onChange={(event) => setForm({ ...form, password: event.target.value })} required type={showCreatePassword.password ? 'text' : 'password'} value={form.password} /><button aria-label={showCreatePassword.password ? 'Sembunyikan password' : 'Tampilkan password'} className="border-l border-[#aebfb6] px-4 text-xs font-bold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => setShowCreatePassword((current) => ({ ...current, password: !current.password }))} type="button">{showCreatePassword.password ? 'Tutup' : 'Lihat'}</button></span>
+                        <span className="flex min-h-11 overflow-hidden rounded-xl border border-[#aebfb6] bg-white focus-within:border-[#315b50] focus-within:ring-2 focus-within:ring-[#315b50]/20">
+                            <input
+                                className="min-w-0 flex-1 bg-transparent px-3 text-sm font-normal outline-none"
+                                minLength="12"
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        password: event.target.value,
+                                    })
+                                }
+                                required
+                                type={
+                                    showCreatePassword.password
+                                        ? "text"
+                                        : "password"
+                                }
+                                value={form.password}
+                            />
+                            <button
+                                aria-label={
+                                    showCreatePassword.password
+                                        ? "Sembunyikan password"
+                                        : "Tampilkan password"
+                                }
+                                className="border-l border-[#aebfb6] px-4 text-xs font-bold text-[#315b50] hover:bg-[#edf3ee]"
+                                onClick={() =>
+                                    setShowCreatePassword((current) => ({
+                                        ...current,
+                                        password: !current.password,
+                                    }))
+                                }
+                                type="button"
+                            >
+                                {showCreatePassword.password
+                                    ? "Tutup"
+                                    : "Lihat"}
+                            </button>
+                        </span>
                     </label>
                     <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">
                         Konfirmasi password
-                        <span className="flex min-h-11 overflow-hidden rounded-xl border border-[#aebfb6] bg-white focus-within:border-[#315b50] focus-within:ring-2 focus-within:ring-[#315b50]/20"><input className="min-w-0 flex-1 bg-transparent px-3 text-sm font-normal outline-none" minLength="12" onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} required type={showCreatePassword.confirmation ? 'text' : 'password'} value={form.password_confirmation} /><button aria-label={showCreatePassword.confirmation ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'} className="border-l border-[#aebfb6] px-4 text-xs font-bold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => setShowCreatePassword((current) => ({ ...current, confirmation: !current.confirmation }))} type="button">{showCreatePassword.confirmation ? 'Tutup' : 'Lihat'}</button></span>
+                        <span className="flex min-h-11 overflow-hidden rounded-xl border border-[#aebfb6] bg-white focus-within:border-[#315b50] focus-within:ring-2 focus-within:ring-[#315b50]/20">
+                            <input
+                                className="min-w-0 flex-1 bg-transparent px-3 text-sm font-normal outline-none"
+                                minLength="12"
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        password_confirmation:
+                                            event.target.value,
+                                    })
+                                }
+                                required
+                                type={
+                                    showCreatePassword.confirmation
+                                        ? "text"
+                                        : "password"
+                                }
+                                value={form.password_confirmation}
+                            />
+                            <button
+                                aria-label={
+                                    showCreatePassword.confirmation
+                                        ? "Sembunyikan konfirmasi password"
+                                        : "Tampilkan konfirmasi password"
+                                }
+                                className="border-l border-[#aebfb6] px-4 text-xs font-bold text-[#315b50] hover:bg-[#edf3ee]"
+                                onClick={() =>
+                                    setShowCreatePassword((current) => ({
+                                        ...current,
+                                        confirmation: !current.confirmation,
+                                    }))
+                                }
+                                type="button"
+                            >
+                                {showCreatePassword.confirmation
+                                    ? "Tutup"
+                                    : "Lihat"}
+                            </button>
+                        </span>
                     </label>
                     <fieldset className="grid gap-2 sm:col-span-2">
-                        <legend className="text-xs font-semibold text-[#49665d]">Status akses</legend>
-                        <p className="text-xs leading-5 text-[#587068]">Pilih satu atau kedua akses sesuai kebutuhan akun.</p>
-                        <div className="grid gap-2 sm:grid-cols-2">{[["employee", "Employee"], ["management", "Management"]].map(([value, label]) => <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]" key={value}><input checked={form.accesses.includes(value)} onChange={() => setForm({ ...form, accesses: form.accesses.includes(value) ? form.accesses.filter((access) => access !== value) : [...form.accesses, value] })} required={form.accesses.length === 1 && form.accesses.includes(value)} type="checkbox" />{label}</label>)}</div>
-                    </fieldset>
-                    {form.accesses.includes("management") && <>
-                    <label className="grid gap-1.5 text-xs font-semibold text-[#49665d] sm:col-span-2">Role jabatan<Select classNamePrefix="role-select" isClearable isSearchable onChange={(option) => setForm({ ...form, role_id: option?.value ?? "" })} options={managementRoleOptions} placeholder="Pilih atau cari role jabatan..." value={managementRoleOptions.find((option) => option.value === form.role_id) ?? null} /></label>
-                    <fieldset className="grid gap-2 sm:col-span-2">
-                        <legend className="text-xs font-semibold text-[#49665d]">Kategori penugasan</legend>
-                        <p className="text-xs leading-5 text-[#587068]">Pilih kategori tiket yang dapat ditangani akun Management ini.</p>
-                        <div className="flex flex-wrap gap-2">
-                            {categories.map((category) => (
-                                <label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]" key={category.id}>
-                                    <input checked={form.category_ids.includes(category.id)} onChange={() => setForm({ ...form, category_ids: toggleCategory(category.id, form.category_ids) })} type="checkbox" />
-                                    {category.name}
+                        <legend className="text-xs font-semibold text-[#49665d]">
+                            Status akses
+                        </legend>
+                        <p className="text-xs leading-5 text-[#587068]">
+                            Pilih satu atau kedua akses sesuai kebutuhan akun.
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {[
+                                ["employee", "Employee"],
+                                ["management", "Management"],
+                            ].map(([value, label]) => (
+                                <label
+                                    className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]"
+                                    key={value}
+                                >
+                                    <input
+                                        checked={form.accesses.includes(value)}
+                                        onChange={() =>
+                                            setForm({
+                                                ...form,
+                                                accesses:
+                                                    form.accesses.includes(
+                                                        value,
+                                                    )
+                                                        ? form.accesses.filter(
+                                                              (access) =>
+                                                                  access !==
+                                                                  value,
+                                                          )
+                                                        : [
+                                                              ...form.accesses,
+                                                              value,
+                                                          ],
+                                            })
+                                        }
+                                        required={
+                                            form.accesses.length === 1 &&
+                                            form.accesses.includes(value)
+                                        }
+                                        type="checkbox"
+                                    />
+                                    {label}
                                 </label>
                             ))}
                         </div>
                     </fieldset>
-                    </>}
+                    {form.accesses.includes("management") && (
+                        <>
+                            <label className="grid gap-1.5 text-xs font-semibold text-[#49665d] sm:col-span-2">
+                                Role jabatan
+                                <Select
+                                    classNamePrefix="role-select"
+                                    isClearable
+                                    isSearchable
+                                    onChange={(option) =>
+                                        setForm({
+                                            ...form,
+                                            role_id: option?.value ?? "",
+                                        })
+                                    }
+                                    options={managementRoleOptions}
+                                    placeholder="Pilih atau cari role jabatan..."
+                                    value={
+                                        managementRoleOptions.find(
+                                            (option) =>
+                                                option.value === form.role_id,
+                                        ) ?? null
+                                    }
+                                />
+                            </label>
+                            <fieldset className="grid gap-2 sm:col-span-2">
+                                <legend className="text-xs font-semibold text-[#49665d]">
+                                    Kategori penugasan
+                                </legend>
+                                <p className="text-xs leading-5 text-[#587068]">
+                                    Pilih kategori tiket yang dapat ditangani
+                                    akun Management ini.
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {categories.map((category) => (
+                                        <label
+                                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]"
+                                            key={category.id}
+                                        >
+                                            <input
+                                                checked={form.category_ids.includes(
+                                                    category.id,
+                                                )}
+                                                onChange={() =>
+                                                    setForm({
+                                                        ...form,
+                                                        category_ids:
+                                                            toggleCategory(
+                                                                category.id,
+                                                                form.category_ids,
+                                                            ),
+                                                    })
+                                                }
+                                                type="checkbox"
+                                            />
+                                            {category.name}
+                                        </label>
+                                    ))}
+                                </div>
+                            </fieldset>
+                        </>
+                    )}
                     <button
                         className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:col-span-2"
                         type="submit"
@@ -1621,9 +2638,207 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
                 </form>
             )}
             <section className="mt-5 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
-                <div className="flex flex-col gap-3 border-b border-[#d4ddd6] p-4 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm text-[#587068]">Menampilkan {sortedUsers.length ? (currentPage - 1) * rowsPerPage + 1 : 0}–{Math.min(currentPage * rowsPerPage, sortedUsers.length)} dari {sortedUsers.length} akun</p><label className="relative block"><span className="sr-only">Cari akun</span><input className="min-h-11 w-full rounded-xl border border-[#aebfb6] bg-white py-2 pl-3 pr-10 text-sm text-[#183f37] placeholder:text-[#6c8179] sm:w-72" onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama, username, email..." type="search" value={search} /><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#315b50]">⌕</span></label></div>
-                <div className="sm:hidden">{visibleUsers.length ? visibleUsers.map((account) => { const locked = account.role === "super_admin"; return <article className="border-b border-[#e0e7e1] p-4 last:border-b-0" key={account.id}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words font-serif text-lg font-bold text-[#183f37]">{account.first_name} {account.last_name}</h2><p className="mt-1 break-all text-sm text-[#49665d]">{account.email}</p><p className="mt-1 text-xs text-[#587068]">@{account.username} · {createdAt(account.created_at)}</p></div><div className="flex shrink-0 flex-wrap justify-end gap-1.5">{accountAccesses(account).map((role) => <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${role === "super_admin" ? "bg-[#f5eff9] text-[#6b1742]" : role === "management" ? "bg-[#f0e5fb] text-[#6b1742]" : "bg-[#edf3ee] text-[#315b50]"}`} key={role}>{accountTypeLabel(role)}</span>)}</div></div><button className="mt-4 min-h-11 w-full rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee] disabled:cursor-not-allowed disabled:opacity-50" disabled={locked} onClick={() => setEditingAccount(account)} type="button">{locked ? "Akun sistem" : "Edit akses"}</button></article>; }) : <p className="px-5 py-10 text-center text-sm text-[#587068]">{search ? "Akun yang dicari tidak ditemukan." : "Belum ada akun."}</p>}</div><div className="hidden overflow-x-auto sm:block"><table className="min-w-[59rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr>{[["name", "Nama"], ["username", "Username"], ["email", "Email"], [null, "Access system"], ["created_at", "Dibuat"]].map(([key, label]) => <th className="px-5 py-4 font-semibold" key={label}>{key ? <button className="inline-flex min-h-8 items-center gap-1 hover:text-[#183f37]" onClick={() => updateSort(key)} type="button">{label}</button> : label}</th>)}<th className="px-5 py-4 text-right font-semibold">Aksi</th></tr></thead><tbody>{visibleUsers.map((account) => { const locked = account.role === "super_admin"; return <tr className="border-b border-[#e0e7e1] last:border-b-0" key={account.id}><td className="px-5 py-4 font-semibold text-[#183f37]">{account.first_name} {account.last_name}</td><td className="px-5 py-4 text-[#49665d]">{account.username}</td><td className="px-5 py-4 text-[#49665d]">{account.email}</td><td className="px-5 py-4"><div className="flex flex-wrap gap-1.5">{accountAccesses(account).map((role) => <span className={`rounded-full px-3 py-1 text-xs font-bold ${role === "super_admin" ? "bg-[#f5eff9] text-[#6b1742]" : role === "management" ? "bg-[#f0e5fb] text-[#6b1742]" : "bg-[#edf3ee] text-[#315b50]"}`} key={role}>{accountTypeLabel(role)}</span>)}</div></td><td className="px-5 py-4 whitespace-nowrap text-[#49665d]">{createdAt(account.created_at)}</td><td className="px-5 py-4 text-right"><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" disabled={locked} onClick={() => setEditingAccount(account)} type="button">Edit</button></td></tr>; })}</tbody></table></div>
-                {pageCount > 1 && <div className="flex justify-end gap-2 p-4"><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} type="button">Sebelumnya</button><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} type="button">Berikutnya</button></div>}
+                <div className="flex flex-col gap-3 border-b border-[#d4ddd6] p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-[#587068]">
+                        Menampilkan{" "}
+                        {sortedUsers.length
+                            ? (currentPage - 1) * rowsPerPage + 1
+                            : 0}
+                        –
+                        {Math.min(
+                            currentPage * rowsPerPage,
+                            sortedUsers.length,
+                        )}{" "}
+                        dari {sortedUsers.length} akun
+                    </p>
+                    <label className="relative block">
+                        <span className="sr-only">Cari akun</span>
+                        <input
+                            className="min-h-11 w-full rounded-xl border border-[#aebfb6] bg-white py-2 pl-3 pr-10 text-sm text-[#183f37] placeholder:text-[#6c8179] sm:w-72"
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Cari nama, username, email..."
+                            type="search"
+                            value={search}
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#315b50]"
+                        >
+                            ⌕
+                        </span>
+                    </label>
+                </div>
+                <div className="sm:hidden">
+                    {visibleUsers.length ? (
+                        visibleUsers.map((account) => {
+                            const locked = account.role === "super_admin";
+                            return (
+                                <article
+                                    className="border-b border-[#e0e7e1] p-4 last:border-b-0"
+                                    key={account.id}
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <h2 className="break-words font-serif text-lg font-bold text-[#183f37]">
+                                                {account.first_name}{" "}
+                                                {account.last_name}
+                                            </h2>
+                                            <p className="mt-1 break-all text-sm text-[#49665d]">
+                                                {account.email}
+                                            </p>
+                                            <p className="mt-1 text-xs text-[#587068]">
+                                                @{account.username} ·{" "}
+                                                {createdAt(account.created_at)}
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                                            {accountAccesses(account).map(
+                                                (role) => (
+                                                    <span
+                                                        className={`rounded-full px-2.5 py-1 text-xs font-bold ${role === "super_admin" ? "bg-[#f5eff9] text-[#6b1742]" : role === "management" ? "bg-[#f0e5fb] text-[#6b1742]" : "bg-[#edf3ee] text-[#315b50]"}`}
+                                                        key={role}
+                                                    >
+                                                        {accountTypeLabel(role)}
+                                                    </span>
+                                                ),
+                                            )}
+                                        </div>
+                                    </div>
+                                    <button
+                                        className="mt-4 min-h-11 w-full rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee] disabled:cursor-not-allowed disabled:opacity-50"
+                                        disabled={locked}
+                                        onClick={() =>
+                                            setEditingAccount(account)
+                                        }
+                                        type="button"
+                                    >
+                                        {locked ? "Akun sistem" : "Edit akses"}
+                                    </button>
+                                </article>
+                            );
+                        })
+                    ) : (
+                        <p className="px-5 py-10 text-center text-sm text-[#587068]">
+                            {search
+                                ? "Akun yang dicari tidak ditemukan."
+                                : "Belum ada akun."}
+                        </p>
+                    )}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                    <table className="min-w-[59rem] w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
+                            <tr>
+                                <th className="w-16 px-5 py-4 font-semibold">
+                                    No.
+                                </th>
+                                {[
+                                    ["name", "Nama"],
+                                    ["username", "Username"],
+                                    ["email", "Email"],
+                                    [null, "Access system"],
+                                    ["created_at", "Dibuat"],
+                                ].map(([key, label]) => (
+                                    <th
+                                        className="px-5 py-4 font-semibold"
+                                        key={label}
+                                    >
+                                        {key ? (
+                                            <button
+                                                className="inline-flex min-h-8 items-center gap-1 hover:text-[#183f37]"
+                                                onClick={() => updateSort(key)}
+                                                type="button"
+                                            >
+                                                {label}
+                                            </button>
+                                        ) : (
+                                            label
+                                        )}
+                                    </th>
+                                ))}
+                                <th className="px-5 py-4 text-right font-semibold">
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleUsers.map((account, index) => {
+                                const locked = account.role === "super_admin";
+                                return (
+                                    <tr
+                                        className="border-b border-[#e0e7e1] last:border-b-0"
+                                        key={account.id}
+                                    >
+                                        <td className="px-5 py-4 font-semibold text-[#49665d]">
+                                            {(currentPage - 1) * rowsPerPage + index + 1}
+                                        </td>
+                                        <td className="px-5 py-4 font-semibold text-[#183f37]">
+                                            {account.first_name}{" "}
+                                            {account.last_name}
+                                        </td>
+                                        <td className="px-5 py-4 text-[#49665d]">
+                                            {account.username}
+                                        </td>
+                                        <td className="px-5 py-4 text-[#49665d]">
+                                            {account.email}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {accountAccesses(account).map(
+                                                    (role) => (
+                                                        <span
+                                                            className={`rounded-full px-3 py-1 text-xs font-bold ${role === "super_admin" ? "bg-[#f5eff9] text-[#6b1742]" : role === "management" ? "bg-[#f0e5fb] text-[#6b1742]" : "bg-[#edf3ee] text-[#315b50]"}`}
+                                                            key={role}
+                                                        >
+                                                            {accountTypeLabel(
+                                                                role,
+                                                            )}
+                                                        </span>
+                                                    ),
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="px-5 py-4 whitespace-nowrap text-[#49665d]">
+                                            {createdAt(account.created_at)}
+                                        </td>
+                                        <td className="px-5 py-4 text-right">
+                                            <button
+                                                className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
+                                                disabled={locked}
+                                                onClick={() =>
+                                                    setEditingAccount(account)
+                                                }
+                                                type="button"
+                                            >
+                                                Edit
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+                {pageCount > 1 && (
+                    <div className="flex justify-end gap-2 p-4">
+                        <button
+                            className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm"
+                            disabled={currentPage === 1}
+                            onClick={() => setPage(currentPage - 1)}
+                            type="button"
+                        >
+                            Sebelumnya
+                        </button>
+                        <button
+                            className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm"
+                            disabled={currentPage === pageCount}
+                            onClick={() => setPage(currentPage + 1)}
+                            type="button"
+                        >
+                            Berikutnya
+                        </button>
+                    </div>
+                )}
             </section>
             {editingAccount &&
                 (() => {
@@ -1660,39 +2875,137 @@ function Accounts({ categories, onCreate, onUpdate, roles, users }) {
                                     </button>
                                 </div>
                                 <div className="mt-6 grid gap-4">
-                                    <fieldset className="grid gap-2 text-sm font-semibold text-[#49665d]"><legend>Status akses</legend><p className="text-xs font-normal leading-5 text-[#587068]">Pilih satu atau kedua akses sesuai kebutuhan akun.</p><div className="grid gap-2 sm:grid-cols-2">{[["employee", "Employee"], ["management", "Management"]].map(([value, label]) => <label className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3" key={value}><input checked={draft.accesses.includes(value)} disabled={locked || (draft.accesses.length === 1 && draft.accesses.includes(value))} onChange={() => updateDraft(editingAccount, { accesses: draft.accesses.includes(value) ? draft.accesses.filter((access) => access !== value) : [...draft.accesses, value] })} type="checkbox" />{label}</label>)}</div></fieldset>
+                                    <fieldset className="grid gap-2 text-sm font-semibold text-[#49665d]">
+                                        <legend>Status akses</legend>
+                                        <p className="text-xs font-normal leading-5 text-[#587068]">
+                                            Pilih satu atau kedua akses sesuai
+                                            kebutuhan akun.
+                                        </p>
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                            {[
+                                                ["employee", "Employee"],
+                                                ["management", "Management"],
+                                            ].map(([value, label]) => (
+                                                <label
+                                                    className="flex min-h-11 items-center gap-3 rounded-xl border border-[#d4ddd6] bg-white px-3"
+                                                    key={value}
+                                                >
+                                                    <input
+                                                        checked={draft.accesses.includes(
+                                                            value,
+                                                        )}
+                                                        disabled={
+                                                            locked ||
+                                                            (draft.accesses
+                                                                .length === 1 &&
+                                                                draft.accesses.includes(
+                                                                    value,
+                                                                ))
+                                                        }
+                                                        onChange={() =>
+                                                            updateDraft(
+                                                                editingAccount,
+                                                                {
+                                                                    accesses:
+                                                                        draft.accesses.includes(
+                                                                            value,
+                                                                        )
+                                                                            ? draft.accesses.filter(
+                                                                                  (
+                                                                                      access,
+                                                                                  ) =>
+                                                                                      access !==
+                                                                                      value,
+                                                                              )
+                                                                            : [
+                                                                                  ...draft.accesses,
+                                                                                  value,
+                                                                              ],
+                                                                },
+                                                            )
+                                                        }
+                                                        type="checkbox"
+                                                    />
+                                                    {label}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </fieldset>
                                     {draft.accesses.includes("management") && (
                                         <>
                                             <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">
-                                            Role jabatan
-                                            <Select
-                                                classNamePrefix="role-select"
-                                                isDisabled={locked}
-                                                isClearable
-                                                isSearchable
-                                                onChange={(option) =>
-                                                    updateDraft(
-                                                        editingAccount,
-                                                        {
-                                                            role_id: option?.value ?? "",
-                                                        },
-                                                    )
-                                                }
-                                                options={managementRoleOptions}
-                                                placeholder="Pilih atau cari role jabatan..."
-                                                value={managementRoleOptions.find((option) => option.value === draft.role_id) ?? null}
-                                            />
+                                                Role jabatan
+                                                <Select
+                                                    classNamePrefix="role-select"
+                                                    isDisabled={locked}
+                                                    isClearable
+                                                    isSearchable
+                                                    onChange={(option) =>
+                                                        updateDraft(
+                                                            editingAccount,
+                                                            {
+                                                                role_id:
+                                                                    option?.value ??
+                                                                    "",
+                                                            },
+                                                        )
+                                                    }
+                                                    options={
+                                                        managementRoleOptions
+                                                    }
+                                                    placeholder="Pilih atau cari role jabatan..."
+                                                    value={
+                                                        managementRoleOptions.find(
+                                                            (option) =>
+                                                                option.value ===
+                                                                draft.role_id,
+                                                        ) ?? null
+                                                    }
+                                                />
                                             </label>
                                             <fieldset className="grid gap-2">
-                                                <legend className="text-sm font-semibold text-[#49665d]">Kategori penugasan</legend>
-                                                <p className="text-xs leading-5 text-[#587068]">Hanya tiket dari kategori terpilih yang dapat ditangani akun ini.</p>
+                                                <legend className="text-sm font-semibold text-[#49665d]">
+                                                    Kategori penugasan
+                                                </legend>
+                                                <p className="text-xs leading-5 text-[#587068]">
+                                                    Hanya tiket dari kategori
+                                                    terpilih yang dapat
+                                                    ditangani akun ini.
+                                                </p>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {categories.map((category) => (
-                                                        <label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]" key={category.id}>
-                                                            <input checked={draft.category_ids.includes(category.id)} disabled={locked} onChange={() => updateDraft(editingAccount, { category_ids: toggleCategory(category.id, draft.category_ids) })} type="checkbox" />
-                                                            {category.name}
-                                                        </label>
-                                                    ))}
+                                                    {categories.map(
+                                                        (category) => (
+                                                            <label
+                                                                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d4ddd6] bg-white px-3 text-sm text-[#315b50]"
+                                                                key={
+                                                                    category.id
+                                                                }
+                                                            >
+                                                                <input
+                                                                    checked={draft.category_ids.includes(
+                                                                        category.id,
+                                                                    )}
+                                                                    disabled={
+                                                                        locked
+                                                                    }
+                                                                    onChange={() =>
+                                                                        updateDraft(
+                                                                            editingAccount,
+                                                                            {
+                                                                                category_ids:
+                                                                                    toggleCategory(
+                                                                                        category.id,
+                                                                                        draft.category_ids,
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    type="checkbox"
+                                                                />
+                                                                {category.name}
+                                                            </label>
+                                                        ),
+                                                    )}
                                                 </div>
                                             </fieldset>
                                         </>
@@ -1749,15 +3062,32 @@ function Roles() {
     const [sort, setSort] = useState({ key: "name", direction: "asc" });
     const protectedRoles = ["employee", "management", "super_admin"];
     const rowsPerPage = 5;
-    const filteredRoles = roles.filter((role) => `${role.name} ${role.description ?? ""}`.toLocaleLowerCase("id-ID").includes(search.trim().toLocaleLowerCase("id-ID")));
+    const filteredRoles = roles.filter((role) =>
+        `${role.name} ${role.description ?? ""}`
+            .toLocaleLowerCase("id-ID")
+            .includes(search.trim().toLocaleLowerCase("id-ID")),
+    );
     const sortedRoles = [...filteredRoles].sort((left, right) => {
-        const result = String(left[sort.key] ?? "").localeCompare(String(right[sort.key] ?? ""), "id-ID");
+        const result = String(left[sort.key] ?? "").localeCompare(
+            String(right[sort.key] ?? ""),
+            "id-ID",
+        );
         return sort.direction === "asc" ? result : -result;
     });
     const pageCount = Math.max(1, Math.ceil(sortedRoles.length / rowsPerPage));
     const currentPage = Math.min(page, pageCount);
-    const visibleRoles = sortedRoles.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
-    const updateSort = (key) => setSort((current) => ({ key, direction: current.key === key && current.direction === "asc" ? "desc" : "asc" }));
+    const visibleRoles = sortedRoles.slice(
+        (currentPage - 1) * rowsPerPage,
+        currentPage * rowsPerPage,
+    );
+    const updateSort = (key) =>
+        setSort((current) => ({
+            key,
+            direction:
+                current.key === key && current.direction === "asc"
+                    ? "desc"
+                    : "asc",
+        }));
     const loadRoles = () =>
         jsonRequest("/management/roles")
             .then((data) => setRoles(data.roles ?? []))
@@ -1865,13 +3195,227 @@ function Roles() {
                     )}
                 </div>
             </form>
-            <section className="mt-5 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><div className="flex flex-col gap-3 border-b border-[#d4ddd6] p-4 sm:flex-row sm:items-center sm:justify-between"><p className="text-sm text-[#587068]">Menampilkan {sortedRoles.length ? (currentPage - 1) * rowsPerPage + 1 : 0}–{Math.min(currentPage * rowsPerPage, sortedRoles.length)} dari {sortedRoles.length} role</p><label className="relative block"><span className="sr-only">Cari role</span><input className="min-h-11 w-full rounded-xl border border-[#aebfb6] bg-white py-2 pl-3 pr-10 text-sm text-[#183f37] placeholder:text-[#6c8179] sm:w-72" onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama atau deskripsi..." type="search" value={search} /><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#315b50]">⌕</span></label></div><div className="sm:hidden">{visibleRoles.length ? visibleRoles.map((role) => <article className="border-b border-[#e0e7e1] p-4 last:border-b-0" key={role.id}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words font-serif text-lg font-bold text-[#183f37]">{role.name}</h2><p className="mt-1 text-sm leading-5 text-[#49665d]">{role.description || "Deskripsi hak akses belum diisi."}</p></div>{protectedRoles.includes(role.name) && <span className="shrink-0 rounded-full bg-[#edf3ee] px-3 py-1 text-xs font-bold text-[#315b50]">Role sistem</span>}</div>{!protectedRoles.includes(role.name) && <div className="mt-4 grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => { setEditing(role); setForm({ name: role.name, description: role.description ?? "" }); }} type="button">Ubah</button><button className="min-h-11 rounded-xl border border-[#e8c4b3] px-3 text-sm font-semibold text-[#9b482c] hover:bg-[#fff4ee]" onClick={() => remove(role)} type="button">Hapus</button></div>}</article>) : <p className="px-5 py-10 text-center text-sm text-[#587068]">{search ? "Role yang dicari tidak ditemukan." : "Belum ada role."}</p>}</div><div className="hidden overflow-x-auto sm:block"><table className="min-w-[44rem] w-full border-collapse text-left text-sm"><thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]"><tr>{[["name", "Nama role"], ["description", "Deskripsi"]].map(([key, label]) => <th className="px-5 py-4 font-semibold" key={key}><button className="inline-flex min-h-8 items-center gap-1 hover:text-[#183f37]" onClick={() => updateSort(key)} type="button">{label}</button></th>)}<th className="px-5 py-4 text-right font-semibold">Aksi</th></tr></thead><tbody>{visibleRoles.length ? visibleRoles.map((role) => <tr className="border-b border-[#e0e7e1] last:border-b-0" key={role.id}><td className="px-5 py-4 font-semibold text-[#183f37]">{role.name}</td><td className="max-w-xl px-5 py-4 text-[#49665d]">{role.description || "Deskripsi hak akses belum diisi."}</td><td className="px-5 py-4"><div className="flex justify-end gap-2">{protectedRoles.includes(role.name) ? <span className="rounded-full bg-[#edf3ee] px-3 py-2 text-xs font-bold text-[#315b50]">Role sistem</span> : <><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold" onClick={() => { setEditing(role); setForm({ name: role.name, description: role.description ?? "" }); }} type="button">Ubah</button><button className="min-h-10 rounded-xl bg-[#fff1e8] px-3 text-sm font-semibold text-[#9b482c]" onClick={() => remove(role)} type="button">Hapus</button></>}</div></td></tr>) : <tr><td className="px-5 py-10 text-center text-sm text-[#587068]" colSpan="3">Role yang dicari tidak ditemukan.</td></tr>}</tbody></table></div>{pageCount > 1 && <div className="flex justify-end gap-2 p-4"><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} type="button">Sebelumnya</button><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} type="button">Berikutnya</button></div>}</section>
+            <section className="mt-5 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
+                <div className="flex flex-col gap-3 border-b border-[#d4ddd6] p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-[#587068]">
+                        Menampilkan{" "}
+                        {sortedRoles.length
+                            ? (currentPage - 1) * rowsPerPage + 1
+                            : 0}
+                        –
+                        {Math.min(
+                            currentPage * rowsPerPage,
+                            sortedRoles.length,
+                        )}{" "}
+                        dari {sortedRoles.length} role
+                    </p>
+                    <label className="relative block">
+                        <span className="sr-only">Cari role</span>
+                        <input
+                            className="min-h-11 w-full rounded-xl border border-[#aebfb6] bg-white py-2 pl-3 pr-10 text-sm text-[#183f37] placeholder:text-[#6c8179] sm:w-72"
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Cari nama atau deskripsi..."
+                            type="search"
+                            value={search}
+                        />
+                        <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#315b50]"
+                        >
+                            ⌕
+                        </span>
+                    </label>
+                </div>
+                <div className="sm:hidden">
+                    {visibleRoles.length ? (
+                        visibleRoles.map((role) => (
+                            <article
+                                className="border-b border-[#e0e7e1] p-4 last:border-b-0"
+                                key={role.id}
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <h2 className="break-words font-serif text-lg font-bold text-[#183f37]">
+                                            {role.name}
+                                        </h2>
+                                        <p className="mt-1 text-sm leading-5 text-[#49665d]">
+                                            {role.description ||
+                                                "Deskripsi hak akses belum diisi."}
+                                        </p>
+                                    </div>
+                                    {protectedRoles.includes(role.name) && (
+                                        <span className="shrink-0 rounded-full bg-[#edf3ee] px-3 py-1 text-xs font-bold text-[#315b50]">
+                                            Role sistem
+                                        </span>
+                                    )}
+                                </div>
+                                {!protectedRoles.includes(role.name) && (
+                                    <div className="mt-4 grid grid-cols-2 gap-2">
+                                        <button
+                                            className="min-h-11 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
+                                            onClick={() => {
+                                                setEditing(role);
+                                                setForm({
+                                                    name: role.name,
+                                                    description:
+                                                        role.description ?? "",
+                                                });
+                                            }}
+                                            type="button"
+                                        >
+                                            Ubah
+                                        </button>
+                                        <button
+                                            className="min-h-11 rounded-xl border border-[#e8c4b3] px-3 text-sm font-semibold text-[#9b482c] hover:bg-[#fff4ee]"
+                                            onClick={() => remove(role)}
+                                            type="button"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                )}
+                            </article>
+                        ))
+                    ) : (
+                        <p className="px-5 py-10 text-center text-sm text-[#587068]">
+                            {search
+                                ? "Role yang dicari tidak ditemukan."
+                                : "Belum ada role."}
+                        </p>
+                    )}
+                </div>
+                <div className="hidden overflow-x-auto sm:block">
+                    <table className="min-w-[44rem] w-full border-collapse text-left text-sm">
+                        <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
+                            <tr>
+                                <th className="w-16 px-5 py-4 font-semibold">
+                                    No.
+                                </th>
+                                {[
+                                    ["name", "Nama role"],
+                                    ["description", "Deskripsi"],
+                                ].map(([key, label]) => (
+                                    <th
+                                        className="px-5 py-4 font-semibold"
+                                        key={key}
+                                    >
+                                        <button
+                                            className="inline-flex min-h-8 items-center gap-1 hover:text-[#183f37]"
+                                            onClick={() => updateSort(key)}
+                                            type="button"
+                                        >
+                                            {label}
+                                        </button>
+                                    </th>
+                                ))}
+                                <th className="px-5 py-4 text-right font-semibold">
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleRoles.length ? (
+                                visibleRoles.map((role, index) => (
+                                    <tr
+                                        className="border-b border-[#e0e7e1] last:border-b-0"
+                                        key={role.id}
+                                    >
+                                        <td className="px-5 py-4 font-semibold text-[#49665d]">
+                                            {(currentPage - 1) * rowsPerPage + index + 1}
+                                        </td>
+                                        <td className="px-5 py-4 font-semibold text-[#183f37]">
+                                            {role.name}
+                                        </td>
+                                        <td className="max-w-xl px-5 py-4 text-[#49665d]">
+                                            {role.description ||
+                                                "Deskripsi hak akses belum diisi."}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="flex justify-end gap-2">
+                                                {protectedRoles.includes(
+                                                    role.name,
+                                                ) ? (
+                                                    <span className="rounded-full bg-[#edf3ee] px-3 py-2 text-xs font-bold text-[#315b50]">
+                                                        Role sistem
+                                                    </span>
+                                                ) : (
+                                                    <>
+                                                        <button
+                                                            className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold"
+                                                            onClick={() => {
+                                                                setEditing(
+                                                                    role,
+                                                                );
+                                                                setForm({
+                                                                    name: role.name,
+                                                                    description:
+                                                                        role.description ??
+                                                                        "",
+                                                                });
+                                                            }}
+                                                            type="button"
+                                                        >
+                                                            Ubah
+                                                        </button>
+                                                        <button
+                                                            className="min-h-10 rounded-xl bg-[#fff1e8] px-3 text-sm font-semibold text-[#9b482c]"
+                                                            onClick={() =>
+                                                                remove(role)
+                                                            }
+                                                            type="button"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td
+                                        className="px-5 py-10 text-center text-sm text-[#587068]"
+                                        colSpan="4"
+                                    >
+                                        Role yang dicari tidak ditemukan.
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                {pageCount > 1 && (
+                    <div className="flex justify-end gap-2 p-4">
+                        <button
+                            className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm"
+                            disabled={currentPage === 1}
+                            onClick={() => setPage(currentPage - 1)}
+                            type="button"
+                        >
+                            Sebelumnya
+                        </button>
+                        <button
+                            className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm"
+                            disabled={currentPage === pageCount}
+                            onClick={() => setPage(currentPage + 1)}
+                            type="button"
+                        >
+                            Berikutnya
+                        </button>
+                    </div>
+                )}
+            </section>
         </section>
     );
 }
 
 function Reports({ categories }) {
-    const [filters, setFilters] = useState({ date_from: "", date_to: "", category_id: "" });
+    const [filters, setFilters] = useState({
+        date_from: "",
+        date_to: "",
+        category_id: "",
+    });
     const [report, setReport] = useState(null);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
@@ -1888,7 +3432,9 @@ function Reports({ categories }) {
         setError("");
         try {
             const query = queryString(source);
-            const data = await jsonRequest(`/management/reports${query ? `?${query}` : ""}`);
+            const data = await jsonRequest(
+                `/management/reports${query ? `?${query}` : ""}`,
+            );
             setReport(data.report ?? null);
         } catch (exception) {
             setError(exception.message);
@@ -1896,7 +3442,9 @@ function Reports({ categories }) {
             setLoading(false);
         }
     };
-    useEffect(() => { loadReport(); }, []);
+    useEffect(() => {
+        loadReport();
+    }, []);
 
     const summary = report?.summary ?? {};
     const cards = [
@@ -1914,11 +3462,171 @@ function Reports({ categories }) {
             label: category.name,
         })),
     ];
-    return <section>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">LAPORAN TIKET</p><h1 className="mt-2 font-serif text-4xl font-bold">Ringkasan penanganan</h1><p className="mt-2 text-sm leading-6 text-[#587068]">Data mengikuti kategori penugasan akun Anda.</p></div><button className="min-h-11 rounded-xl border border-[#aebfb6] bg-[#fbfaf6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => { const query = queryString(); window.location.assign(`/management/reports/export${query ? `?${query}` : ""}`); }} type="button">Ekspor Excel</button></div>
-        <form className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); loadReport(); }}><label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">Dari<input className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal" onChange={(event) => setFilters({ ...filters, date_from: event.target.value })} type="date" value={filters.date_from} /></label><label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">Sampai<input className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal" onChange={(event) => setFilters({ ...filters, date_to: event.target.value })} type="date" value={filters.date_to} /></label><div className="col-span-2 sm:col-span-1"><SearchableSelect label="Kategori" onChange={(categoryId) => setFilters({ ...filters, category_id: categoryId })} options={categoryOptions} value={filters.category_id} /></div><button className="col-span-2 min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:col-span-1" type="submit">Terapkan</button></form>
-        {error && <p className="mt-4 rounded-xl bg-[#fff4ee] px-4 py-3 text-sm text-[#8e4129]">{error}</p>}
-        {loading ? <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">Memuat laporan...</p> : <><div className="mt-6 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">{cards.map(([label, value]) => <article className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-3.5 sm:p-5" key={label}><p className="min-h-8 text-xs leading-4 text-[#587068] sm:min-h-0 sm:text-sm sm:leading-normal">{label}</p><p className="mt-1 font-serif text-2xl font-bold leading-none text-[#183f37] sm:mt-2 sm:text-3xl sm:leading-normal">{value}</p></article>)}</div><div className="mt-6 grid gap-6 lg:grid-cols-2"><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Status tiket</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_status?.length ? report.by_status.map((item) => <div className="flex justify-between px-5 py-3 text-sm" key={item.status}><span>{item.status}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section><section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"><h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">Per kategori</h2><div className="divide-y divide-[#e0e7e1]">{report?.by_category?.length ? report.by_category.map((item) => <div className="flex justify-between gap-4 px-5 py-3 text-sm" key={item.id}><span>{item.name}</span><strong>{item.total}</strong></div>) : <p className="px-5 py-8 text-sm text-[#587068]">Belum ada data pada periode ini.</p>}</div></section></div><p className="mt-4 text-xs text-[#587068]">Dibuat {report?.generated_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(report.generated_at)) : "-"}.</p></>}</section>;
+    return (
+        <section>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                    <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">
+                        LAPORAN TIKET
+                    </p>
+                    <h1 className="mt-2 font-serif text-4xl font-bold">
+                        Ringkasan penanganan
+                    </h1>
+                    <p className="mt-2 text-sm leading-6 text-[#587068]">
+                        Data mengikuti kategori penugasan akun Anda.
+                    </p>
+                </div>
+                <button
+                    className="min-h-11 rounded-xl border border-[#aebfb6] bg-[#fbfaf6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]"
+                    onClick={() => {
+                        const query = queryString();
+                        window.location.assign(
+                            `/management/reports/export${query ? `?${query}` : ""}`,
+                        );
+                    }}
+                    type="button"
+                >
+                    Ekspor Excel
+                </button>
+            </div>
+            <form
+                className="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    loadReport();
+                }}
+            >
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">
+                    Dari
+                    <input
+                        className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal"
+                        onChange={(event) =>
+                            setFilters({
+                                ...filters,
+                                date_from: event.target.value,
+                            })
+                        }
+                        type="date"
+                        value={filters.date_from}
+                    />
+                </label>
+                <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-[#49665d]">
+                    Sampai
+                    <input
+                        className="min-h-11 min-w-0 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal"
+                        onChange={(event) =>
+                            setFilters({
+                                ...filters,
+                                date_to: event.target.value,
+                            })
+                        }
+                        type="date"
+                        value={filters.date_to}
+                    />
+                </label>
+                <div className="col-span-2 sm:col-span-1">
+                    <SearchableSelect
+                        label="Kategori"
+                        onChange={(categoryId) =>
+                            setFilters({ ...filters, category_id: categoryId })
+                        }
+                        options={categoryOptions}
+                        value={filters.category_id}
+                    />
+                </div>
+                <button
+                    className="col-span-2 min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:col-span-1"
+                    type="submit"
+                >
+                    Terapkan
+                </button>
+            </form>
+            {error && (
+                <p className="mt-4 rounded-xl bg-[#fff4ee] px-4 py-3 text-sm text-[#8e4129]">
+                    {error}
+                </p>
+            )}
+            {loading ? (
+                <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">
+                    Memuat laporan...
+                </p>
+            ) : (
+                <>
+                    <div className="mt-6 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+                        {cards.map(([label, value]) => (
+                            <article
+                                className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-3.5 sm:p-5"
+                                key={label}
+                            >
+                                <p className="min-h-8 text-xs leading-4 text-[#587068] sm:min-h-0 sm:text-sm sm:leading-normal">
+                                    {label}
+                                </p>
+                                <p className="mt-1 font-serif text-2xl font-bold leading-none text-[#183f37] sm:mt-2 sm:text-3xl sm:leading-normal">
+                                    {value}
+                                </p>
+                            </article>
+                        ))}
+                    </div>
+                    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                        <section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
+                            <h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">
+                                Status tiket
+                            </h2>
+                            <div className="divide-y divide-[#e0e7e1]">
+                                {report?.by_status?.length ? (
+                                    report.by_status.map((item) => (
+                                        <div
+                                            className="flex justify-between px-5 py-3 text-sm"
+                                            key={item.status}
+                                        >
+                                            <span>{item.status}</span>
+                                            <strong>{item.total}</strong>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="px-5 py-8 text-sm text-[#587068]">
+                                        Belum ada data pada periode ini.
+                                    </p>
+                                )}
+                            </div>
+                        </section>
+                        <section className="rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
+                            <h2 className="border-b border-[#d4ddd6] px-5 py-4 font-serif text-2xl font-bold">
+                                Per kategori
+                            </h2>
+                            <div className="divide-y divide-[#e0e7e1]">
+                                {report?.by_category?.length ? (
+                                    report.by_category.map((item) => (
+                                        <div
+                                            className="flex justify-between gap-4 px-5 py-3 text-sm"
+                                            key={item.id}
+                                        >
+                                            <span>{item.name}</span>
+                                            <strong>{item.total}</strong>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <p className="px-5 py-8 text-sm text-[#587068]">
+                                        Belum ada data pada periode ini.
+                                    </p>
+                                )}
+                            </div>
+                        </section>
+                    </div>
+                    <p className="mt-4 text-xs text-[#587068]">
+                        Dibuat{" "}
+                        {report?.generated_at
+                            ? new Intl.DateTimeFormat("id-ID", {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                              }).format(new Date(report.generated_at))
+                            : "-"}
+                        .
+                    </p>
+                </>
+            )}
+        </section>
+    );
 }
 
 export default function ManagementPortal() {
@@ -1926,6 +3634,8 @@ export default function ManagementPortal() {
     const [view, setView] = useState("dashboard");
     const [suggestions, setSuggestions] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [knowledgeDepartments, setKnowledgeDepartments] = useState([]);
     const [users, setUsers] = useState([]);
     const [roles, setRoles] = useState([]);
     const [notice, setNotice] = useState("");
@@ -1946,8 +3656,17 @@ export default function ManagementPortal() {
     const [detailTicket, setDetailTicket] = useState(null);
     const [notifications, setNotifications] = useState([]);
     const [notificationOpen, setNotificationOpen] = useState(false);
+    const [masterDataOpen, setMasterDataOpen] = useState(false);
     const notificationReady = useRef(false);
     const unreadNotificationIds = useRef(new Set());
+    const ticketFiltersRef = useRef({
+        page: 1,
+        search: "",
+        response: "all",
+        from: "",
+        to: "",
+        category: "all",
+    });
     const [dashboard, setDashboard] = useState({
         total_tickets: 0,
         today_tickets: 0,
@@ -1966,9 +3685,10 @@ export default function ManagementPortal() {
         from = dateFrom,
         to = dateTo,
         category = categoryFilter,
+        silent = false,
     ) => {
         if (!account) return;
-        setLoading(true);
+        if (!silent) setLoading(true);
         setError("");
         try {
             const params = new URLSearchParams({ page: String(page) });
@@ -1981,10 +3701,14 @@ export default function ManagementPortal() {
                 jsonRequest(`/management/suggestions?${params.toString()}`),
                 jsonRequest("/management/ticket-categories"),
                 jsonRequest("/management/dashboard"),
+                jsonRequest("/management/knowledge-departments"),
             ];
             if (account.role === "super_admin")
-                requests.push(jsonRequest("/management/users"));
-            const [ticketData, categoryData, dashboardData, userData] =
+                requests.push(
+                    jsonRequest("/management/users"),
+                    jsonRequest("/management/departments"),
+                );
+            const [ticketData, categoryData, dashboardData, knowledgeDepartmentData, userData, departmentData] =
                 await Promise.all(requests);
             setSuggestions(ticketData.suggestions ?? []);
             setPagination(
@@ -1996,12 +3720,14 @@ export default function ManagementPortal() {
             );
             setCategories(categoryData.categories ?? []);
             setDashboard(dashboardData.dashboard ?? {});
+            setKnowledgeDepartments(knowledgeDepartmentData.departments ?? []);
             setUsers(userData?.users ?? []);
             setRoles(userData?.roles ?? []);
+            setDepartments(departmentData?.departments ?? []);
         } catch (exception) {
             setError(exception.message);
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
@@ -2033,6 +3759,17 @@ export default function ManagementPortal() {
     };
 
     useEffect(() => {
+        ticketFiltersRef.current = {
+            page: ticketPage,
+            search: ticketSearch,
+            response: responseFilter,
+            from: dateFrom,
+            to: dateTo,
+            category: categoryFilter,
+        };
+    }, [ticketPage, ticketSearch, responseFilter, dateFrom, dateTo, categoryFilter]);
+
+    useEffect(() => {
         jsonRequest("/management/auth/user")
             .then(({ user: account }) => {
                 setUser(account);
@@ -2042,8 +3779,25 @@ export default function ManagementPortal() {
     }, []);
     useEffect(() => {
         if (!user) return undefined;
-        loadNotifications();
-        if (!import.meta.env.VITE_REVERB_APP_KEY) return undefined;
+        const refreshIncomingTickets = () => {
+            loadNotifications();
+            const filters = ticketFiltersRef.current;
+            load(
+                user,
+                filters.page,
+                filters.search,
+                filters.response,
+                filters.from,
+                filters.to,
+                filters.category,
+                true,
+            );
+        };
+        refreshIncomingTickets();
+
+        const pollingId = window.setInterval(refreshIncomingTickets, 30000);
+        if (!import.meta.env.VITE_REVERB_APP_KEY)
+            return () => window.clearInterval(pollingId);
 
         const scheme = import.meta.env.VITE_REVERB_SCHEME ?? "http";
         const echo = new Echo({
@@ -2059,9 +3813,10 @@ export default function ManagementPortal() {
         });
         const channel = echo
             .private(`App.Models.User.${user.id}`)
-            .listen(".ticket.created", () => loadNotifications());
+            .listen(".ticket.created", refreshIncomingTickets);
 
         return () => {
+            window.clearInterval(pollingId);
             channel.stopListening(".ticket.created");
             echo.disconnect();
         };
@@ -2083,6 +3838,8 @@ export default function ManagementPortal() {
         setUser(null);
         setSuggestions([]);
         setCategories([]);
+        setDepartments([]);
+        setKnowledgeDepartments([]);
         setUsers([]);
         setRoles([]);
     };
@@ -2118,11 +3875,14 @@ export default function ManagementPortal() {
             setError(exception.message);
         }
     };
-    const replyToTicket = async (id, body) => {
+    const replyToTicket = async (id, body, knowledge) => {
         try {
             const data = await jsonRequest(
                 `/management/suggestions/${id}/messages`,
-                { method: "POST", body: JSON.stringify({ body }) },
+                {
+                    method: "POST",
+                    body: JSON.stringify({ body, ...knowledge }),
+                },
             );
             setDetailTicket((ticket) =>
                 ticket
@@ -2132,9 +3892,70 @@ export default function ManagementPortal() {
                       }
                     : ticket,
             );
-            setNotice("Respons berhasil dikirim.");
+            setNotice(
+                data.published_as_knowledge
+                    ? "Respons berhasil dikirim dan disimpan sebagai Knowledge."
+                    : "Respons berhasil dikirim.",
+            );
+            return true;
         } catch (exception) {
             setError(exception.message);
+            return false;
+        }
+    };
+    const loadTicketKnowledge = async (ticketId, query) => {
+        const data = await jsonRequest(
+            `/management/suggestions/${ticketId}/knowledge?q=${encodeURIComponent(query)}`,
+        );
+        return data.articles ?? [];
+    };
+    const updateTicketReply = async (ticketId, messageId, body) => {
+        try {
+            const data = await jsonRequest(
+                `/management/suggestions/${ticketId}/messages/${messageId}`,
+                {
+                    method: "PATCH",
+                    body: JSON.stringify({ body }),
+                },
+            );
+            setDetailTicket((ticket) =>
+                ticket
+                    ? {
+                          ...ticket,
+                          messages: ticket.messages.map((message) =>
+                              message.id === messageId ? data.message : message,
+                          ),
+                      }
+                    : ticket,
+            );
+            setNotice("Respons berhasil diperbarui.");
+            return true;
+        } catch (exception) {
+            setError(exception.message);
+            return false;
+        }
+    };
+    const deleteTicketReply = async (ticketId, messageId) => {
+        try {
+            const data = await jsonRequest(
+                `/management/suggestions/${ticketId}/messages/${messageId}`,
+                { method: "DELETE" },
+            );
+            setDetailTicket((ticket) =>
+                ticket
+                    ? {
+                          ...ticket,
+                          messages: ticket.messages.filter(
+                              (message) => message.id !== messageId,
+                          ),
+                      }
+                    : ticket,
+            );
+            setNotice(data.message);
+            return true;
+        } catch (exception) {
+            setError(exception.message);
+            return false;
         }
     };
     const openNotification = async (notification) => {
@@ -2180,23 +4001,24 @@ export default function ManagementPortal() {
     const menu = [
         { key: "dashboard", label: "Dashboard" },
         { key: "tickets", label: "Semua tiket" },
+        { key: "knowledge", label: "Master Knowledge" },
         { key: "reports", label: "Laporan" },
         ...(user.role === "super_admin"
             ? [
-                  { key: "categories", label: "Kategori" },
                   { key: "accounts", label: "Akun & akses" },
                   { key: "roles", label: "Role" },
                   { key: "activity", label: "Log aktivitas" },
               ]
             : []),
     ];
+    const masterDataExpanded = masterDataOpen;
     const unreadCount = notifications.filter(
         (notification) => !notification.read_at,
     ).length;
     return (
         <main className="management-portal min-h-screen bg-[#f5f1e8] text-[#183f37]">
-            <header className="border-b border-[#d4ddd6] bg-[#fbfaf6]">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-10">
+            <header className="border-b border-[#d4ddd6] bg-[#fbfaf6] lg:ml-64">
+                <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-10">
                     <div>
                         <p className="font-serif text-xl font-bold">
                             Suara Karyawan
@@ -2233,30 +4055,90 @@ export default function ManagementPortal() {
                     </div>
                 </div>
             </header>
-            <div className="mx-auto grid max-w-7xl min-w-0 gap-6 px-5 py-6 sm:px-10 lg:grid-cols-[13rem_minmax(0,1fr)] lg:py-10">
+            <div className="min-w-0 lg:ml-64">
                 <nav
                     aria-label="Menu Management"
-                    className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:block lg:space-y-2 lg:pb-0"
+                    className="flex min-w-0 gap-2 overflow-x-auto border-b border-[#d4ddd6] bg-[#fbfaf6] px-5 py-3 lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64 lg:flex-col lg:gap-2 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r lg:border-[#315b50] lg:bg-[#183f37] lg:px-4 lg:py-6"
                 >
-                    {menu.map((item) => (
+                    <div className="hidden px-3 pb-5 lg:block">
+                        <p className="font-serif text-xl font-bold text-white">Suara Karyawan</p>
+                        <p className="mt-1 text-xs font-semibold tracking-[0.14em] text-[#c9ddd1]">MANAGEMENT</p>
+                    </div>
+                    {menu.flatMap((item) => [
                         <button
                             aria-pressed={view === item.key}
-                            className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === item.key ? "bg-[#183f37] text-white" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee]"} lg:block lg:w-full`}
+                            className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === item.key ? "bg-[#183f37] text-white lg:bg-white lg:text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"} lg:w-full`}
                             key={item.key}
-                            onClick={() => setView(item.key)}
+                            onClick={() => {
+                                setDetailTicket(null);
+                                setView(item.key);
+                            }}
                             type="button"
                         >
                             {item.label}
-                        </button>
-                    ))}
+                        </button>,
+                        ...(user.role === "super_admin" && item.key === "dashboard"
+                            ? [
+                                  <div className="shrink-0 lg:pt-2" key="master-data">
+                                      <button
+                                          aria-controls="master-data-menu"
+                                          aria-expanded={masterDataExpanded}
+                                          className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-sm font-semibold ${masterDataExpanded ? "bg-[#edf3ee] text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"}`}
+                                          onClick={() => setMasterDataOpen((open) => !open)}
+                                          type="button"
+                                      >
+                                          Master Data
+                                          <span aria-hidden="true">
+                                              {masterDataExpanded ? "⌃" : "⌄"}
+                                          </span>
+                                      </button>
+                                      {masterDataExpanded && (
+                                          <div className="mt-2 flex gap-2 lg:ml-3 lg:block lg:space-y-2" id="master-data-menu">
+                                              {[
+                                                  { key: "departments", label: "Divisi" },
+                                                  { key: "categories", label: "Kategori Masukan" },
+                                              ].map((masterItem) => (
+                                                  <button
+                                                      aria-current={view === masterItem.key ? "page" : undefined}
+                                                      className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === masterItem.key ? "bg-[#183f37] text-white lg:bg-white lg:text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"} lg:w-full`}
+                                                      key={masterItem.key}
+                                                      onClick={() => {
+                                                          setDetailTicket(null);
+                                                          setView(masterItem.key);
+                                                          setMasterDataOpen(true);
+                                                      }}
+                                                      type="button"
+                                                  >
+                                                      {masterItem.label}
+                                                  </button>
+                                              ))}
+                                          </div>
+                                      )}
+                                  </div>,
+                              ]
+                            : []),
+                    ])}
                 </nav>
-                <div className="min-w-0">
+                <div className="min-w-0 px-5 py-6 sm:px-10 lg:px-10 lg:py-10">
                     <div className="space-y-4">
                         <Notice type="success">{liveNotice}</Notice>
                         <Notice type="success">{notice}</Notice>
                         <Notice>{error}</Notice>
                     </div>
-                    {loading ? (
+                    {detailTicket ? (
+                        <TicketDetailPage
+                            departments={knowledgeDepartments}
+                            onBack={() => {
+                                setDetailTicket(null);
+                                setView("tickets");
+                            }}
+                            onDeleteReply={deleteTicketReply}
+                            onLoadKnowledge={loadTicketKnowledge}
+                            onReply={replyToTicket}
+                            onUpdateReply={updateTicketReply}
+                            ticket={detailTicket}
+                        />
+                    ) : loading ? (
                         <p className="rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">
                             Memuat data Management...
                         </p>
@@ -2282,8 +4164,37 @@ export default function ManagementPortal() {
                             search={ticketSearch}
                             suggestions={suggestions}
                         />
+                    ) : view === "knowledge" ? (
+                        <MasterKnowledge categories={categories} />
                     ) : view === "reports" ? (
                         <Reports categories={categories} />
+                    ) : view === "departments" ? (
+                        <Departments
+                            departments={departments}
+                            onCreate={(form) =>
+                                perform(
+                                    () =>
+                                        jsonRequest("/management/departments", {
+                                            method: "POST",
+                                            body: JSON.stringify(form),
+                                        }),
+                                    "Divisi berhasil ditambahkan.",
+                                )
+                            }
+                            onUpdate={(department, changes) =>
+                                perform(
+                                    () =>
+                                        jsonRequest(
+                                            `/management/departments/${department.id}`,
+                                            {
+                                                method: "PATCH",
+                                                body: JSON.stringify(changes),
+                                            },
+                                        ),
+                                    "Divisi berhasil diperbarui.",
+                                )
+                            }
+                        />
                     ) : view === "categories" ? (
                         <Categories
                             categories={categories}
@@ -2354,13 +4265,6 @@ export default function ManagementPortal() {
                     )}
                 </div>
             </div>
-            {detailTicket && (
-                <TicketModal
-                    onClose={() => setDetailTicket(null)}
-                    onReply={replyToTicket}
-                    ticket={detailTicket}
-                />
-            )}
         </main>
     );
 }

@@ -85,6 +85,88 @@
     cursor: pointer;
 }
 
+/* Management uses a restrained charcoal palette: the dark rail carries navigation,
+   while the warm content surface keeps dense ticket work readable. */
+.management-portal {
+    background: #f3f1ec !important;
+    color: #171817 !important;
+}
+
+.management-portal [class*="bg-[#f5f1e8]"] {
+    background-color: #f3f1ec !important;
+}
+
+.management-portal [class*="bg-[#fbfaf6]"],
+.management-portal [class*="bg-white"] {
+    background-color: #ffffff !important;
+}
+
+.management-portal [class*="bg-[#edf3ee]"] {
+    background-color: #efede7 !important;
+}
+
+.management-portal [class*="bg-[#183f37]"] {
+    background-color: #101211 !important;
+}
+
+.management-portal [class*="text-[#183f37]"] {
+    color: #171817 !important;
+}
+
+.management-portal [class*="text-[#315b50]"] {
+    color: #343430 !important;
+}
+
+.management-portal [class*="text-[#49665d]"],
+.management-portal [class*="text-[#587068]"],
+.management-portal [class*="text-[#6c8179]"] {
+    color: #62625d !important;
+}
+
+.management-portal [class*="text-[#b55234]"] {
+    color: #8a5b13 !important;
+}
+
+.management-portal [class*="border-[#d4ddd6]"],
+.management-portal [class*="border-[#e0e7e1]"] {
+    border-color: #d8d5cd !important;
+}
+
+.management-portal [class*="border-[#aebfb6]"] {
+    border-color: #aaa79f !important;
+}
+
+.management-portal :is(button, a):hover[class*="hover:bg-[#315b50]"] {
+    background-color: #2a2b28 !important;
+}
+
+.management-portal :is(button, a):hover[class*="hover:bg-[#edf3ee]"] {
+    background-color: #e8e4db !important;
+}
+
+.management-portal [class*="focus-visible:outline-[#6b1742]"] {
+    outline-color: #8a5b13 !important;
+}
+
+.management-portal nav button[aria-pressed="true"],
+.management-portal nav button[aria-current="page"] {
+    background-color: #101211 !important;
+    color: #ffffff !important;
+}
+
+@media (min-width: 1024px) {
+    .management-portal nav button[aria-pressed="true"],
+    .management-portal nav button[aria-current="page"] {
+        background-color: #ffffff !important;
+        color: #171817 !important;
+    }
+}
+
+.management-portal .role-select__control--is-focused {
+    border-color: #8a5b13 !important;
+    box-shadow: 0 0 0 2px rgb(138 91 19 / 20%) !important;
+}
+
 .management-users-table .dt-container {
     color: #49665d;
     overflow-x: visible;
@@ -335,52 +417,6 @@
 
 .employee-portal > section:first-child:not(.min-h-screen) .text-\[\#b55234\] {
     color: #b55234;
-}
-
-.employee-portal form:has(fieldset) {
-    display: flex;
-    flex-direction: column;
-}
-
-.employee-portal form:has(fieldset) > div:first-of-type {
-    order: 1;
-    grid-template-columns: 1fr;
-    margin-top: 0;
-    padding-bottom: 2rem;
-    border-bottom: 1px solid #e0e7e1;
-}
-
-.employee-portal form:has(fieldset) > div:first-of-type > label {
-    order: -1;
-    min-height: 8.5rem;
-    border: 2px solid #e90070;
-    background: linear-gradient(135deg, #fff1f7 0%, #f5efff 100%);
-    padding: 1.5rem;
-}
-
-.employee-portal form:has(fieldset) > div:first-of-type > label > input {
-    width: 1.5rem;
-    height: 1.5rem;
-    accent-color: #a40054;
-}
-
-.employee-portal form:has(fieldset) > div:first-of-type > label > span > span:first-child {
-    font-size: 1.125rem;
-    color: #5a1240;
-}
-
-.employee-portal form:has(fieldset) > div:first-of-type > label > span > span:last-child {
-    margin-top: 0.45rem;
-    color: #76506b;
-}
-
-.employee-portal form:has(fieldset) > fieldset {
-    order: 2;
-    margin-top: 2rem;
-}
-
-.employee-portal form:has(fieldset) > div:last-of-type {
-    order: 3;
 }
 
 @media (max-width: 639px) {

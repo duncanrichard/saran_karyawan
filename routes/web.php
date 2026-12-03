@@ -21,6 +21,7 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 
 Route::middleware('auth')->prefix('suggestions')->name('suggestions.')->group(function (): void {
     Route::get('/categories', [SuggestionController::class, 'categories'])->name('categories');
+    Route::get('/knowledge', [SuggestionController::class, 'knowledge'])->name('knowledge');
     Route::get('/attachments/{attachment}/open', [SuggestionController::class, 'openAttachment'])->name('attachments.open');
     Route::get('/', [SuggestionController::class, 'index'])->name('index');
     Route::post('/', [SuggestionController::class, 'store'])->name('store');
@@ -38,14 +39,25 @@ Route::prefix('management')->name('management.')->group(function (): void {
         Route::get('/notifications', [ManagementController::class, 'notifications'])->middleware('permission:ticket.view')->name('notifications.index');
         Route::patch('/notifications/{notification}/read', [ManagementController::class, 'markNotificationRead'])->middleware('permission:ticket.view')->whereUuid('notification')->name('notifications.read');
         Route::get('/suggestions', [ManagementController::class, 'suggestions'])->middleware('permission:ticket.view')->name('suggestions.index');
+        Route::get('/suggestions/{suggestion}/knowledge', [ManagementController::class, 'knowledgeForSuggestion'])->middleware('permission:ticket.reply')->name('suggestions.knowledge');
+        Route::get('/knowledge', [ManagementController::class, 'knowledgeArticles'])->middleware('permission:ticket.reply')->name('knowledge.index');
+        Route::post('/knowledge', [ManagementController::class, 'storeKnowledgeArticle'])->middleware('permission:ticket.reply')->name('knowledge.store');
+        Route::patch('/knowledge/{article}', [ManagementController::class, 'updateKnowledgeArticle'])->middleware('permission:ticket.reply')->whereUuid('article')->name('knowledge.update');
+        Route::delete('/knowledge/{article}', [ManagementController::class, 'destroyKnowledgeArticle'])->middleware('permission:ticket.reply')->whereUuid('article')->name('knowledge.destroy');
         Route::get('/suggestions/{suggestion}', [ManagementController::class, 'showSuggestion'])->middleware('permission:ticket.view')->name('suggestions.show');
         Route::post('/suggestions/{suggestion}/messages', [ManagementController::class, 'storeMessage'])->middleware('permission:ticket.reply')->name('suggestions.messages.store');
+        Route::patch('/suggestions/{suggestion}/messages/{message}', [ManagementController::class, 'updateMessage'])->middleware('permission:ticket.reply')->whereUuid('message')->name('suggestions.messages.update');
+        Route::delete('/suggestions/{suggestion}/messages/{message}', [ManagementController::class, 'destroyMessage'])->middleware('permission:ticket.reply')->whereUuid('message')->name('suggestions.messages.destroy');
         Route::patch('/suggestions/{suggestion}/workflow', [ManagementController::class, 'updateWorkflow'])->middleware('permission:ticket.update')->name('suggestions.workflow.update');
         Route::patch('/suggestions/{suggestion}/route', [ManagementController::class, 'routeSuggestion'])->middleware('permission:ticket.assign')->name('suggestions.route');
         Route::get('/ticket-categories', [ManagementController::class, 'categories'])->middleware('permission:ticket.view')->name('ticket-categories.index');
+        Route::get('/knowledge-departments', [ManagementController::class, 'knowledgeDepartments'])->middleware('permission:ticket.reply')->name('knowledge-departments.index');
     });
     Route::middleware(['auth', 'role:super_admin'])->group(function (): void {
         Route::get('/categories', [ManagementController::class, 'categories'])->name('categories.index');
+        Route::get('/departments', [ManagementController::class, 'departments'])->name('departments.index');
+        Route::post('/departments', [ManagementController::class, 'storeDepartment'])->name('departments.store');
+        Route::patch('/departments/{department}', [ManagementController::class, 'updateDepartment'])->name('departments.update');
         Route::post('/categories', [ManagementController::class, 'storeCategory'])->name('categories.store');
         Route::patch('/categories/{category}', [ManagementController::class, 'updateCategory'])->name('categories.update');
         Route::delete('/categories/{category}', [ManagementController::class, 'destroyCategory'])->name('categories.destroy');

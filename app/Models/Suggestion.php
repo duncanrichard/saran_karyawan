@@ -12,6 +12,7 @@ class Suggestion extends Model
     use HasUuids;
 
     protected $fillable = [
+        'client_request_id',
         'ticket_number',
         'category_id',
         'submitted_by',

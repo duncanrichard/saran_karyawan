@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class SuggestionController extends Controller
@@ -27,10 +28,37 @@ class SuggestionController extends Controller
         ]);
     }
 
+    public function knowledge(Request $request): JsonResponse
+    {
+        $data = $request->validate(['category_id' => ['nullable', 'uuid'], 'q' => ['nullable', 'string', 'max:120']]);
+        $articles = DB::table('knowledge_articles')
+            ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('category_id', $categoryId))
+            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('title', 'ilike', "%{$term}%")->orWhere('question', 'ilike', "%{$term}%")->orWhere('answer', 'ilike', "%{$term}%")))
+            ->orderByDesc('created_at')->limit(10)->get(['id', 'title', 'question', 'answer']);
+
+        $departmentsByArticle = DB::table('knowledge_article_departments as assignments')
+            ->join('departments', 'departments.id', '=', 'assignments.department_id')
+            ->whereIn('assignments.knowledge_article_id', $articles->pluck('id'))
+            ->orderBy('departments.name')
+            ->get(['assignments.knowledge_article_id', 'departments.id', 'departments.name'])
+            ->groupBy('knowledge_article_id');
+
+        $articles->each(function (object $article) use ($departmentsByArticle): void {
+            $article->departments = ($departmentsByArticle->get($article->id) ?? collect())
+                ->map(fn (object $department) => [
+                    'id' => $department->id,
+                    'name' => $department->name,
+                ])
+                ->values();
+        });
+
+        return response()->json(['articles' => $articles]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $suggestions = Suggestion::query()
-            ->with(['category:id,name', 'attachments:id,suggestion_id,original_name,mime_type,size,url_system', 'messages.sender:id,first_name,last_name,role'])
+            ->with(['category:id,name', 'attachments:id,suggestion_id,original_name,mime_type,size,url_system', 'messages.sender:id,first_name,last_name,role', 'messages.departments:id,name,code'])
             ->where('created_by', $request->user()->id)
             ->latest('submitted_at')
             ->get();
@@ -43,9 +71,12 @@ class SuggestionController extends Controller
         $data = $request->validated();
         $user = $request->user();
 
-        $suggestion = DB::transaction(function () use ($data, $request, $user): Suggestion {
+        [$suggestion, $wasCreated] = DB::transaction(function () use ($data, $request, $user): array {
             $isAnonymous = (bool) $data['is_anonymous'];
-            $suggestion = Suggestion::create([
+            $suggestion = Suggestion::query()->firstOrCreate([
+                'created_by' => $user->id,
+                'client_request_id' => $data['client_request_id'],
+            ], [
                 'ticket_number' => $this->ticketNumber(),
                 'category_id' => $data['category_id'],
                 'submitted_by' => $isAnonymous ? null : $user->id,
@@ -58,6 +89,10 @@ class SuggestionController extends Controller
                 'status' => 'Baru',
                 'submitted_at' => now(),
             ]);
+
+            if (! $suggestion->wasRecentlyCreated) {
+                return [$suggestion->load(['category:id,name', 'attachments:id,suggestion_id,original_name,mime_type,size,url_system', 'messages.sender:id,first_name,last_name,role']), false];
+            }
 
             DB::table('suggestion_status_histories')->insert([
                 'id' => (string) Str::uuid7(),
@@ -95,11 +130,21 @@ class SuggestionController extends Controller
                 $attachment->update(['url_system' => "/suggestions/attachments/{$attachment->id}/open"]);
             }
 
-            return $suggestion->load(['category:id,name', 'attachments:id,suggestion_id,original_name,mime_type,size,url_system', 'messages.sender:id,first_name,last_name,role']);
+            return [$suggestion->load(['category:id,name', 'attachments:id,suggestion_id,original_name,mime_type,size,url_system', 'messages.sender:id,first_name,last_name,role']), true];
         });
 
-        $recipientIds = $this->notifyManagementOfNewTicket($suggestion);
-        event(new NewManagementTicket($recipientIds));
+        if ($wasCreated) {
+            $recipientIds = $this->notifyManagementOfNewTicket($suggestion);
+
+            try {
+                event(new NewManagementTicket($recipientIds));
+            } catch (\Throwable $exception) {
+                Log::warning('Notifikasi realtime tiket baru gagal dikirim.', [
+                    'suggestion_id' => $suggestion->id,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        }
 
         return response()->json([
             'message' => 'Saran berhasil disimpan sebagai tiket.',
@@ -132,8 +177,13 @@ class SuggestionController extends Controller
     public function openAttachment(Request $request, SuggestionAttachment $attachment)
     {
         $attachment->load('suggestion');
+        $user = $request->user();
+        $isTicketOwner = $attachment->suggestion?->created_by === $user->id;
+        $isSuperAdmin = $user->hasRole('super_admin');
+        $handlesCategory = $user->hasRole('management')
+            && $user->handledCategories()->whereKey($attachment->suggestion?->category_id)->exists();
 
-        abort_unless($attachment->suggestion?->created_by === $request->user()->id, 403);
+        abort_unless($isTicketOwner || $isSuperAdmin || $handlesCategory, 403);
         $path = storage_path("app/private/{$attachment->location}");
         if (! File::exists($path) && str_starts_with($attachment->location, 'uploads/stores/')) $path = public_path($attachment->location);
         abort_unless(File::exists($path), 404);

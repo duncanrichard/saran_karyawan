@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Suggestion;
+use App\Models\SuggestionMessage;
+use App\Models\Department;
 use App\Models\SuggestionCategory;
 use App\Models\Role;
 use App\Models\User;
@@ -12,9 +14,37 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ManagementController extends Controller
 {
+    public function departments(): JsonResponse
+    {
+        return response()->json(['departments' => Department::query()->orderBy('name')->get()]);
+    }
+
+    public function knowledgeDepartments(): JsonResponse
+    {
+        return response()->json([
+            'departments' => Department::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']),
+        ]);
+    }
+
+    public function storeDepartment(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100', 'unique:departments,name'], 'code' => ['required', 'string', 'max:20', 'unique:departments,code']]);
+        return response()->json(['department' => Department::create([...$data, 'is_active' => true])], 201);
+    }
+
+    public function updateDepartment(Request $request, Department $department): JsonResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100', Rule::unique('departments', 'name')->ignore($department->id)], 'code' => ['required', 'string', 'max:20', Rule::unique('departments', 'code')->ignore($department->id)], 'is_active' => ['required', 'boolean']]);
+        $department->update($data);
+        return response()->json(['department' => $department]);
+    }
     private const SYSTEM_ROLE_NAMES = ['employee', 'management', 'super_admin'];
 
     public function roles(): JsonResponse
@@ -189,6 +219,9 @@ class ManagementController extends Controller
         $search = trim((string) ($data['search'] ?? ''));
         $paginator = Suggestion::query()
             ->with(['category:id,name', 'submittedBy:id,first_name,last_name,username'])
+            ->withCount([
+                'messages as management_responses_count' => fn ($messages) => $messages->where('sender_type', 'management'),
+            ])
             ->when(! $request->user()->hasRole('super_admin'), fn ($query) => $query->whereIn('category_id', $request->user()->handledCategories()->select('suggestion_categories.id')))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
@@ -225,22 +258,203 @@ class ManagementController extends Controller
             'attachments:id,suggestion_id,original_name,mime_type,size,url_system',
             'submittedBy:id,first_name,last_name,username',
             'messages.sender:id,first_name,last_name,role',
+            'messages.departments:id,name,code',
         ])]);
+    }
+
+    public function knowledgeForSuggestion(Request $request, Suggestion $suggestion): JsonResponse
+    {
+        $this->ensureSuggestionAccess($request, $suggestion);
+        $data = $request->validate([
+            'q' => ['required', 'string', 'max:120'],
+        ]);
+        $query = trim($data['q']);
+
+        return response()->json([
+            'articles' => DB::table('knowledge_articles')
+                ->where('category_id', $suggestion->category_id)
+                ->where(function ($articles) use ($query): void {
+                    $articles
+                        ->where('title', 'ilike', "%{$query}%")
+                        ->orWhere('question', 'ilike', "%{$query}%")
+                        ->orWhere('answer', 'ilike', "%{$query}%");
+                })
+                ->orderByDesc('updated_at')
+                ->limit(10)
+                ->get(['id', 'title', 'question', 'answer']),
+        ]);
+    }
+
+    public function knowledgeArticles(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'category_id' => ['nullable', 'uuid', 'exists:suggestion_categories,id'],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+        if (! empty($data['category_id'])) $this->ensureCategoryAccess($request, $data['category_id']);
+
+        $paginator = DB::table('knowledge_articles as articles')
+            ->join('suggestion_categories as categories', 'categories.id', '=', 'articles.category_id')
+            ->when(! $request->user()->hasRole('super_admin'), fn ($query) => $query->whereIn('articles.category_id', $request->user()->handledCategories()->select('suggestion_categories.id')))
+            ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('articles.category_id', $categoryId))
+            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('articles.title', 'ilike', "%{$term}%")->orWhere('articles.question', 'ilike', "%{$term}%")->orWhere('articles.answer', 'ilike', "%{$term}%")))
+            ->orderByDesc('articles.updated_at')
+            ->paginate(10, ['articles.id', 'articles.category_id', 'categories.name as category_name', 'articles.title', 'articles.question', 'articles.answer']);
+
+        return response()->json([
+            'articles' => $paginator->items(),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function storeKnowledgeArticle(Request $request): JsonResponse
+    {
+        $data = $this->validatedKnowledgeArticle($request);
+        $this->ensureCategoryAccess($request, $data['category_id']);
+        $article = [
+            'id' => (string) Str::uuid7(),
+            'category_id' => $data['category_id'],
+            'created_by' => $request->user()->id,
+            'title' => $data['title'] ?? null,
+            'question' => $data['question'],
+            'answer' => $data['answer'],
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        DB::table('knowledge_articles')->insert($article);
+
+        return response()->json(['article' => $article], 201);
+    }
+
+    public function updateKnowledgeArticle(Request $request, string $article): JsonResponse
+    {
+        $existing = DB::table('knowledge_articles')->where('id', $article)->first();
+        abort_unless($existing, 404);
+        $this->ensureCategoryAccess($request, $existing->category_id);
+        $data = $this->validatedKnowledgeArticle($request);
+        $this->ensureCategoryAccess($request, $data['category_id']);
+
+        DB::table('knowledge_articles')->where('id', $article)->update([
+            'category_id' => $data['category_id'],
+            'title' => $data['title'] ?? null,
+            'question' => $data['question'],
+            'answer' => $data['answer'],
+            'updated_at' => now(),
+        ]);
+
+        return response()->json(['article' => DB::table('knowledge_articles')->where('id', $article)->first()]);
+    }
+
+    public function destroyKnowledgeArticle(Request $request, string $article): JsonResponse
+    {
+        $existing = DB::table('knowledge_articles')->where('id', $article)->first();
+        abort_unless($existing, 404);
+        $this->ensureCategoryAccess($request, $existing->category_id);
+        DB::table('knowledge_articles')->where('id', $article)->delete();
+
+        return response()->json(['message' => 'Knowledge berhasil dihapus.']);
     }
 
     public function storeMessage(Request $request, Suggestion $suggestion): JsonResponse
     {
         $this->ensureSuggestionAccess($request, $suggestion);
-        $data = $request->validate(['body' => ['required', 'string', 'max:3000']]);
-        $message = $suggestion->messages()->create([
-            'sender_id' => $request->user()->id,
-            'body' => $data['body'],
-            'sender_type' => 'management',
-            'is_internal' => false,
+        $data = $request->validate([
+            'body' => ['required', 'string', 'max:12000'],
+            'publish_as_knowledge' => ['sometimes', 'boolean'],
+            'department_ids' => ['nullable', 'array'],
+            'department_ids.*' => [
+                'uuid',
+                Rule::exists('departments', 'id')->where('is_active', true),
+            ],
         ]);
+        if (trim(strip_tags($data['body'])) === '') {
+            throw ValidationException::withMessages([
+                'body' => 'Respons tidak boleh kosong.',
+            ]);
+        }
+        $publishAsKnowledge = (bool) ($data['publish_as_knowledge'] ?? false);
+        $message = DB::transaction(function () use ($data, $publishAsKnowledge, $request, $suggestion) {
+            $message = $suggestion->messages()->create([
+                'sender_id' => $request->user()->id,
+                'body' => $data['body'],
+                'sender_type' => 'management',
+                'is_internal' => false,
+            ]);
+            $message->departments()->sync($data['department_ids'] ?? []);
+
+            if ($publishAsKnowledge) {
+                $articleId = (string) Str::uuid7();
+                $now = now();
+                DB::table('knowledge_articles')->insert([
+                    'id' => $articleId,
+                    'category_id' => $suggestion->category_id,
+                    'created_by' => $request->user()->id,
+                    'suggestion_message_id' => $message->id,
+                    'title' => $suggestion->title,
+                    'question' => trim(html_entity_decode(strip_tags($suggestion->details), ENT_QUOTES | ENT_HTML5)),
+                    'answer' => $data['body'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $departmentAssignments = collect($data['department_ids'] ?? [])
+                    ->unique()
+                    ->map(fn (string $departmentId) => [
+                        'knowledge_article_id' => $articleId,
+                        'department_id' => $departmentId,
+                    ])
+                    ->all();
+
+                if ($departmentAssignments !== []) {
+                    DB::table('knowledge_article_departments')->insert($departmentAssignments);
+                }
+            }
+
+            return $message;
+        });
         $this->notifyOwner($suggestion, 'Respons baru', 'Management telah memberikan respons pada tiket Anda.');
 
-        return response()->json(['message' => $message->load('sender:id,first_name,last_name,role')], 201);
+        return response()->json([
+            'message' => $message->load(['sender:id,first_name,last_name,role', 'departments:id,name,code']),
+            'published_as_knowledge' => $publishAsKnowledge,
+        ], 201);
+    }
+
+    public function updateMessage(Request $request, Suggestion $suggestion, SuggestionMessage $message): JsonResponse
+    {
+        $this->ensureSuggestionAccess($request, $suggestion);
+        $this->ensureManagementMessage($suggestion, $message);
+        $data = $request->validate(['body' => ['required', 'string', 'max:12000']]);
+        if (trim(strip_tags($data['body'])) === '') {
+            throw ValidationException::withMessages(['body' => 'Respons tidak boleh kosong.']);
+        }
+
+        DB::transaction(function () use ($data, $message): void {
+            $message->update(['body' => $data['body']]);
+            DB::table('knowledge_articles')
+                ->where('suggestion_message_id', $message->id)
+                ->update(['answer' => $data['body'], 'updated_at' => now()]);
+        });
+
+        return response()->json([
+            'message' => $message->fresh()->load(['sender:id,first_name,last_name,role', 'departments:id,name,code']),
+        ]);
+    }
+
+    public function destroyMessage(Request $request, Suggestion $suggestion, SuggestionMessage $message): JsonResponse
+    {
+        $this->ensureSuggestionAccess($request, $suggestion);
+        $this->ensureManagementMessage($suggestion, $message);
+
+        DB::transaction(function () use ($message): void {
+            DB::table('knowledge_articles')->where('suggestion_message_id', $message->id)->delete();
+            $message->delete();
+        });
+
+        return response()->json(['message' => 'Respons berhasil dihapus.']);
     }
 
     public function updateWorkflow(Request $request, Suggestion $suggestion): JsonResponse
@@ -280,6 +494,36 @@ class ManagementController extends Controller
         if ($request->user()->hasRole('super_admin')) return;
 
         abort_unless($request->user()->handledCategories()->whereKey($suggestion->category_id)->exists(), 403);
+    }
+
+    private function ensureCategoryAccess(Request $request, string $categoryId): void
+    {
+        if ($request->user()->hasRole('super_admin')) return;
+
+        abort_unless($request->user()->handledCategories()->whereKey($categoryId)->exists(), 403);
+    }
+
+    private function validatedKnowledgeArticle(Request $request): array
+    {
+        $data = $request->validate([
+            'category_id' => ['required', 'uuid', 'exists:suggestion_categories,id'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'question' => ['required', 'string', 'max:12000'],
+            'answer' => ['required', 'string', 'max:12000'],
+        ]);
+        if (trim(strip_tags($data['question'])) === '' || trim(strip_tags($data['answer'])) === '') {
+            throw ValidationException::withMessages(['question' => 'Pertanyaan dan jawaban tidak boleh kosong.']);
+        }
+
+        return $data;
+    }
+
+    private function ensureManagementMessage(Suggestion $suggestion, SuggestionMessage $message): void
+    {
+        abort_unless(
+            $message->suggestion_id === $suggestion->id && $message->sender_type === 'management',
+            404,
+        );
     }
 
     public function categories(Request $request): JsonResponse

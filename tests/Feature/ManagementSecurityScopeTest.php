@@ -9,6 +9,8 @@ use App\Models\Suggestion;
 use App\Models\SuggestionCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
@@ -57,6 +59,50 @@ class ManagementSecurityScopeTest extends TestCase
             ->assertJsonCount(1, 'report.by_category')
             ->assertJsonPath('report.by_category.0.id', $allowedCategory->id)
             ->assertJsonMissing(['id' => $restrictedCategory->id]);
+    }
+
+    public function test_management_can_only_load_knowledge_for_a_ticket_category_it_handles(): void
+    {
+        $allowedCategory = SuggestionCategory::query()->create(['name' => 'Knowledge yang diizinkan', 'is_active' => true]);
+        $restrictedCategory = SuggestionCategory::query()->create(['name' => 'Knowledge yang dibatasi', 'is_active' => true]);
+        $manager = $this->managerFor($allowedCategory);
+        $manager->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'ticket.reply', 'guard_name' => 'web']));
+        $allowedTicket = $this->createSuggestion($allowedCategory, 'SRN-KNOWLEDGE-ALLOWED');
+        $restrictedTicket = $this->createSuggestion($restrictedCategory, 'SRN-KNOWLEDGE-RESTRICTED');
+        $articleId = (string) Str::uuid7();
+
+        DB::table('knowledge_articles')->insert([
+            'id' => $articleId,
+            'category_id' => $allowedCategory->id,
+            'created_by' => $manager->id,
+            'title' => 'Jawaban fasilitas',
+            'question' => 'Kapan fasilitas diperbaiki?',
+            'answer' => '<p>Perbaikan dijadwalkan pekan ini.</p>',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($manager)
+            ->getJson("/management/suggestions/{$allowedTicket->id}/knowledge?q=fasilitas")
+            ->assertOk()
+            ->assertJsonPath('articles.0.id', $articleId)
+            ->assertJsonPath('articles.0.answer', '<p>Perbaikan dijadwalkan pekan ini.</p>');
+
+        $this->actingAs($manager)
+            ->postJson("/management/suggestions/{$allowedTicket->id}/messages", [
+                'body' => '<p>Perbaikan dijadwalkan pekan ini.</p>',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('message.body', '<p>Perbaikan dijadwalkan pekan ini.</p>');
+
+        $this->actingAs($manager)
+            ->getJson("/management/suggestions/{$restrictedTicket->id}/knowledge")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('knowledge_articles', [
+            'id' => $articleId,
+            'answer' => '<p>Perbaikan dijadwalkan pekan ini.</p>',
+        ]);
     }
 
     public function test_management_can_export_scoped_report_as_an_excel_workbook(): void

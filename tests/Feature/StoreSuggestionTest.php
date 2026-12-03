@@ -27,6 +27,7 @@ class StoreSuggestionTest extends TestCase
         );
 
         $response = $this->actingAs($user)->postJson('/suggestions', [
+            'client_request_id' => (string) Str::uuid7(),
             'category_id' => $category->id,
             'title' => 'Perbaiki alur permintaan alat kerja',
             'details' => 'Ajukan formulir digital agar proses dapat dilacak oleh pemohon.',
@@ -50,6 +51,26 @@ class StoreSuggestionTest extends TestCase
         ]);
         $this->assertTrue(Str::isUuid($response->json('suggestion.id')));
         $this->assertNotNull($response->json('suggestion.created_at'));
+    }
+
+    public function test_repeated_submission_with_the_same_request_id_returns_the_original_ticket(): void
+    {
+        $user = User::factory()->create();
+        $category = SuggestionCategory::query()->firstOrCreate(['name' => 'Teknologi'], ['is_active' => true]);
+        $payload = [
+            'client_request_id' => (string) Str::uuid7(),
+            'category_id' => $category->id,
+            'title' => 'Monitor ruang rapat rusak',
+            'details' => 'Monitor tidak menyala ketika digunakan untuk presentasi.',
+            'is_anonymous' => true,
+        ];
+
+        $first = $this->actingAs($user)->postJson('/suggestions', $payload);
+        $second = $this->actingAs($user)->postJson('/suggestions', $payload);
+
+        $first->assertCreated();
+        $second->assertCreated()->assertJsonPath('suggestion.id', $first->json('suggestion.id'));
+        $this->assertDatabaseCount('suggestions', 1);
     }
 
     public function test_new_ticket_creates_a_notification_for_active_management_users(): void
@@ -204,7 +225,11 @@ class StoreSuggestionTest extends TestCase
     {
         $owner = User::factory()->create();
         $otherEmployee = User::factory()->create();
+        $manager = User::factory()->create();
         $category = SuggestionCategory::query()->firstOrCreate(['name' => 'Lingkungan kerja'], ['is_active' => true]);
+        Role::firstOrCreate(['name' => 'management', 'guard_name' => 'web']);
+        $manager->assignRole('management');
+        $manager->handledCategories()->sync([$category->id]);
         $suggestion = Suggestion::query()->create([
             'ticket_number' => 'SRN-PDF-ATTACHMENT',
             'category_id' => $category->id,
@@ -239,6 +264,11 @@ class StoreSuggestionTest extends TestCase
             $this->actingAs($otherEmployee)
                 ->get("/suggestions/attachments/{$attachment->id}/open")
                 ->assertForbidden();
+
+            $this->actingAs($manager)
+                ->get("/suggestions/attachments/{$attachment->id}/open")
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
         } finally {
             File::delete($file);
         }
