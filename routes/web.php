@@ -29,7 +29,7 @@ Route::middleware('auth')->prefix('suggestions')->name('suggestions.')->group(fu
 });
 
 Route::prefix('management')->name('management.')->group(function (): void {
-    Route::post('/auth/login', [ManagementAuthController::class, 'login'])->middleware('throttle:5,1')->name('auth.login');
+    Route::post('/auth/login', [ManagementAuthController::class, 'login'])->middleware('throttle:management-login')->name('auth.login');
     Route::middleware(['auth', 'role:management,super_admin'])->group(function (): void {
         Route::get('/auth/user', [ManagementAuthController::class, 'user'])->name('auth.user');
         Route::post('/auth/logout', [ManagementAuthController::class, 'logout'])->name('auth.logout');

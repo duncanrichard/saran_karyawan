@@ -187,9 +187,11 @@ class EmployeeAuthController extends Controller
         }
 
         if (! $user->email_verified_at) {
-            throw ValidationException::withMessages([
-                'username' => 'Verifikasi email perusahaan terlebih dahulu.',
-            ]);
+            return response()->json([
+                'message' => 'Verifikasi email perusahaan terlebih dahulu.',
+                'email' => $user->email,
+                'requires_verification' => true,
+            ], 403);
         }
 
         if (! $user->hasRole('employee')) {

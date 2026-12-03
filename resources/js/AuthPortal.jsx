@@ -128,7 +128,7 @@ export default function AuthPortal() {
             });
     }, []);
 
-    const submit = async (url, payload, onSuccess) => {
+    const submit = async (url, payload, onSuccess, onError) => {
         setLoading(true);
         setError('');
 
@@ -142,11 +142,14 @@ export default function AuthPortal() {
             const data = await response.json();
 
             if (!response.ok) {
-                throw new Error(Object.values(data.errors ?? {}).flat().join(' ') || data.message || 'Permintaan tidak dapat diproses.');
+                const exception = new Error(Object.values(data.errors ?? {}).flat().join(' ') || data.message || 'Permintaan tidak dapat diproses.');
+                exception.data = data;
+                throw exception;
             }
 
             onSuccess(data);
         } catch (exception) {
+            if (onError?.(exception)) return;
             setError(exception.message);
         } finally {
             setLoading(false);
@@ -169,6 +172,14 @@ export default function AuthPortal() {
         submit('/auth/login', { ...login, activity }, (data) => {
             if (data.redirect_to) window.location.assign(data.redirect_to);
             else setUser(data.user);
+        }, (exception) => {
+            if (!exception.data?.requires_verification) return false;
+
+            setVerification({ email: exception.data.email, code: '' });
+            setSuccess('Email belum diverifikasi. Masukkan OTP yang masih berlaku atau kirim ulang kode baru.');
+            setError('');
+            setMode('verify');
+            return true;
         });
     };
 

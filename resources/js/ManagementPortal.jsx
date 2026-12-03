@@ -52,14 +52,18 @@ async function jsonRequest(url, options = {}) {
         headers: { ...headers(), ...(options.headers ?? {}) },
     });
     const data = await response.json();
-    if (!response.ok)
-        throw new Error(
+    if (!response.ok) {
+        const error = new Error(
             Object.values(data.errors ?? {})
                 .flat()
                 .join(" ") ||
                 data.message ||
                 "Permintaan tidak dapat diproses.",
         );
+        error.status = response.status;
+        error.retryAfter = Number(response.headers.get("Retry-After") ?? 0);
+        throw error;
+    }
     return data;
 }
 
@@ -168,9 +172,22 @@ function Login({ onLogin }) {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [cooldown, setCooldown] = useState(0);
+
+    useEffect(() => {
+        if (cooldown <= 0) return undefined;
+
+        const timer = window.setTimeout(
+            () => setCooldown((seconds) => Math.max(0, seconds - 1)),
+            1000,
+        );
+
+        return () => window.clearTimeout(timer);
+    }, [cooldown]);
 
     const submit = async (event) => {
         event.preventDefault();
+        if (cooldown > 0) return;
         setLoading(true);
         setError("");
         try {
@@ -184,7 +201,11 @@ function Login({ onLogin }) {
                 ).user,
             );
         } catch (exception) {
-            setError(exception.message);
+            if (exception.status === 429) {
+                setCooldown(Math.max(1, exception.retryAfter || 30));
+            } else {
+                setError(exception.message);
+            }
         } finally {
             setLoading(false);
         }
@@ -217,7 +238,11 @@ function Login({ onLogin }) {
                         mandiri.
                     </p>
                     <div className="mt-6">
-                        <Notice>{error}</Notice>
+                        <Notice>
+                            {cooldown > 0
+                                ? `Terlalu banyak percobaan. Silakan tunggu ${cooldown} detik sebelum mencoba lagi.`
+                                : error}
+                        </Notice>
                     </div>
                     <form className="mt-6 grid gap-5" onSubmit={submit}>
                         <label className="grid gap-2 text-sm font-semibold">
@@ -268,10 +293,12 @@ function Login({ onLogin }) {
 
                         <button
                             className="min-h-12 rounded-xl bg-[#f3c2aa] px-5 text-sm font-bold text-[#1e2534] hover:bg-[#ffe1d2] disabled:cursor-not-allowed disabled:opacity-60"
-                            disabled={loading}
+                            disabled={loading || cooldown > 0}
                             type="submit"
                         >
-                            {loading
+                            {cooldown > 0
+                                ? `Tunggu ${cooldown} detik`
+                                : loading
                                 ? "Memeriksa akun..."
                                 : "Masuk ke Management"}
                         </button>
