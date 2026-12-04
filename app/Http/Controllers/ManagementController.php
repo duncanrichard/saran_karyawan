@@ -77,10 +77,28 @@ class ManagementController extends Controller
 
     public function dashboard(Request $request): JsonResponse
     {
+        $filters = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'category_id' => ['nullable', 'uuid', 'exists:suggestion_categories,id'],
+            'status' => ['nullable', Rule::in(['Baru', 'Diproses', 'Menunggu karyawan', 'Selesai'])],
+            'priority' => ['nullable', Rule::in(['Rendah', 'Sedang', 'Tinggi'])],
+            'anonymity' => ['nullable', Rule::in(['anonymous', 'identified'])],
+        ]);
         $isSuperAdmin = $request->user()->hasRole('super_admin');
         $handledCategoryIds = $request->user()->handledCategories()->select('suggestion_categories.id');
-        $tickets = Suggestion::query()->when(! $isSuperAdmin, fn ($query) => $query->whereIn('category_id', $handledCategoryIds));
-        $categories = SuggestionCategory::query()->when(! $isSuperAdmin, fn ($query) => $query->whereIn('suggestion_categories.id', $handledCategoryIds));
+        $tickets = Suggestion::query()
+            ->when(! $isSuperAdmin, fn ($query) => $query->whereIn('category_id', $handledCategoryIds))
+            ->when(isset($filters['date_from']), fn ($query) => $query->whereDate('submitted_at', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn ($query) => $query->whereDate('submitted_at', '<=', $filters['date_to']))
+            ->when(isset($filters['category_id']), fn ($query) => $query->where('category_id', $filters['category_id']))
+            ->when(isset($filters['status']), fn ($query) => $query->where('status', $filters['status']))
+            ->when(isset($filters['priority']), fn ($query) => $query->where('priority', $filters['priority']))
+            ->when(($filters['anonymity'] ?? null) === 'anonymous', fn ($query) => $query->where('is_anonymous', true))
+            ->when(($filters['anonymity'] ?? null) === 'identified', fn ($query) => $query->where('is_anonymous', false));
+        $categories = SuggestionCategory::query()
+            ->when(! $isSuperAdmin, fn ($query) => $query->whereIn('suggestion_categories.id', $handledCategoryIds))
+            ->when(isset($filters['category_id']), fn ($query) => $query->where('id', $filters['category_id']));
 
         return response()->json([
             'dashboard' => [
@@ -94,8 +112,8 @@ class ManagementController extends Controller
                 'active_categories' => (clone $categories)->where('is_active', true)->count(),
                 'recent_tickets' => (clone $tickets)->with('category:id,name')->latest('submitted_at')->limit(5)->get(['id', 'ticket_number', 'category_id', 'title', 'submitted_at']),
                 'category_complaints' => (clone $categories)
-                    ->leftJoin('suggestions', 'suggestions.category_id', '=', 'suggestion_categories.id')
-                    ->select('suggestion_categories.id', 'suggestion_categories.name', DB::raw('COUNT(suggestions.id) as total'))
+                    ->leftJoinSub((clone $tickets)->select('id', 'category_id'), 'filtered_tickets', fn ($join) => $join->on('filtered_tickets.category_id', '=', 'suggestion_categories.id'))
+                    ->select('suggestion_categories.id', 'suggestion_categories.name', DB::raw('COUNT(filtered_tickets.id) as total'))
                     ->groupBy('suggestion_categories.id', 'suggestion_categories.name')
                     ->orderByDesc('total')
                     ->limit(7)
@@ -225,9 +243,9 @@ class ManagementController extends Controller
             ->when(! $request->user()->hasRole('super_admin'), fn ($query) => $query->whereIn('category_id', $request->user()->handledCategories()->select('suggestion_categories.id')))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($nested) use ($search): void {
-                    $nested->where('ticket_number', 'ilike', "%{$search}%")
-                        ->orWhere('title', 'ilike', "%{$search}%")
-                        ->orWhereHas('category', fn ($category) => $category->where('name', 'ilike', "%{$search}%"));
+                    $nested->where('ticket_number', 'like', "%{$search}%")
+                        ->orWhere('title', 'like', "%{$search}%")
+                        ->orWhereHas('category', fn ($category) => $category->where('name', 'like', "%{$search}%"));
                 });
             })
             ->when(($data['response_filter'] ?? null) === 'unanswered', fn ($query) => $query->whereDoesntHave('messages', fn ($messages) => $messages->where('sender_type', 'management')))
@@ -275,9 +293,9 @@ class ManagementController extends Controller
                 ->where('category_id', $suggestion->category_id)
                 ->where(function ($articles) use ($query): void {
                     $articles
-                        ->where('title', 'ilike', "%{$query}%")
-                        ->orWhere('question', 'ilike', "%{$query}%")
-                        ->orWhere('answer', 'ilike', "%{$query}%");
+                        ->where('title', 'like', "%{$query}%")
+                        ->orWhere('question', 'like', "%{$query}%")
+                        ->orWhere('answer', 'like', "%{$query}%");
                 })
                 ->orderByDesc('updated_at')
                 ->limit(10)
@@ -297,7 +315,7 @@ class ManagementController extends Controller
             ->join('suggestion_categories as categories', 'categories.id', '=', 'articles.category_id')
             ->when(! $request->user()->hasRole('super_admin'), fn ($query) => $query->whereIn('articles.category_id', $request->user()->handledCategories()->select('suggestion_categories.id')))
             ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('articles.category_id', $categoryId))
-            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('articles.title', 'ilike', "%{$term}%")->orWhere('articles.question', 'ilike', "%{$term}%")->orWhere('articles.answer', 'ilike', "%{$term}%")))
+            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('articles.title', 'like', "%{$term}%")->orWhere('articles.question', 'like', "%{$term}%")->orWhere('articles.answer', 'like', "%{$term}%")))
             ->orderByDesc('articles.updated_at')
             ->paginate(10, ['articles.id', 'articles.category_id', 'categories.name as category_name', 'articles.title', 'articles.question', 'articles.answer']);
 

@@ -50,7 +50,7 @@ class SuggestionController extends Controller
                 }
             })
             ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('category_id', $categoryId))
-            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('title', 'ilike', "%{$term}%")->orWhere('question', 'ilike', "%{$term}%")->orWhere('answer', 'ilike', "%{$term}%")))
+            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('title', 'like', "%{$term}%")->orWhere('question', 'like', "%{$term}%")->orWhere('answer', 'like', "%{$term}%")))
             ->orderByDesc('created_at')->limit(10)->get(['id', 'title', 'question', 'answer']);
 
         $departmentsByArticle = DB::table('knowledge_article_departments as assignments')

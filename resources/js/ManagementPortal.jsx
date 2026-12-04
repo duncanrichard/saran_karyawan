@@ -795,6 +795,13 @@ function MasterKnowledge({ categories, departments }) {
         value: department.id,
         label: `${department.name} (${department.code})`,
     }));
+    const categoryFilterOptions = [
+        { value: "", label: "Semua kategori" },
+        ...categories.map((category) => ({
+            value: category.id,
+            label: category.name,
+        })),
+    ];
 
     const loadArticles = async (targetPage = page) => {
         const params = new URLSearchParams({ page: String(targetPage) });
@@ -881,20 +888,20 @@ function MasterKnowledge({ categories, departments }) {
                         <h2 className="font-serif text-2xl font-bold">{editingId ? "Edit Knowledge" : "Tambah Knowledge"}</h2>
                         <p className="mt-1 text-sm text-[#587068]">Pilih kategori lalu isi pertanyaan dan jawabannya.</p>
                     </div>
-                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Kategori
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]"><span>Kategori <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only">wajib diisi</span></span>
                         <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal text-[#183f37]" required value={form.category_id} onChange={(event) => setForm({ ...form, category_id: event.target.value })}>
                             <option value="">Pilih kategori</option>
                             {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                         </select>
                     </label>
-                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Judul <span className="font-normal text-[#587068]">(opsional)</span>
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Judul
                         <input className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 font-normal text-[#183f37]" maxLength="255" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Contoh: Pengajuan seragam kerja" />
                     </label>
-                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Pertanyaan
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]"><span>Pertanyaan <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only">wajib diisi</span></span>
                         <textarea className="min-h-24 rounded-xl border border-[#aebfb6] bg-white px-3 py-2 font-normal text-[#183f37]" required value={form.question} onChange={(event) => setForm({ ...form, question: event.target.value })} />
                     </label>
                     <div className="grid gap-1.5 rounded-xl border border-[#d4ddd6] bg-[#edf3ee] p-3">
-                        <label className="text-sm font-semibold text-[#315b50]" id="master-knowledge-departments-label">Berlaku untuk Divisi <span className="font-normal">(opsional)</span></label>
+                        <label className="text-sm font-semibold text-[#315b50]" id="master-knowledge-departments-label">Berlaku untuk Divisi</label>
                         <Select
                             aria-labelledby="master-knowledge-departments-label"
                             classNamePrefix="role-select"
@@ -909,7 +916,7 @@ function MasterKnowledge({ categories, departments }) {
                         />
                         <p className="text-xs leading-5 text-[#587068]">Kosongkan agar Knowledge berlaku untuk semua divisi.</p>
                     </div>
-                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]">Jawaban
+                    <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]"><span>Jawaban <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only">wajib diisi</span></span>
                         <Editor
                             init={responseEditorConfig}
                             licenseKey="gpl"
@@ -925,10 +932,17 @@ function MasterKnowledge({ categories, departments }) {
                 <section className="min-w-0 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-5">
                     <div className="flex flex-col gap-3 sm:flex-row">
                         <input className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm text-[#183f37]" placeholder="Cari pertanyaan atau jawaban..." value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); loadArticles(); } }} />
-                        <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm text-[#183f37]" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
-                            <option value="">Semua kategori</option>
-                            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                        </select>
+                        <Select
+                            className="w-full sm:w-52"
+                            classNamePrefix="role-select"
+                            inputId="knowledge-category-filter"
+                            isSearchable
+                            noOptionsMessage={() => "Kategori tidak ditemukan."}
+                            onChange={(option) => setCategoryFilter(option?.value ?? "")}
+                            options={categoryFilterOptions}
+                            placeholder="Pilih kategori"
+                            value={categoryFilterOptions.find((option) => option.value === categoryFilter)}
+                        />
                         <button className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]" type="button" onClick={() => { setPage(1); loadArticles(1); }}>Cari</button>
                     </div>
                     <div className="mt-5 grid gap-3">
@@ -1016,7 +1030,19 @@ function ComplaintDiagram({ categories }) {
     );
 }
 
-function Dashboard({ data, onViewTickets }) {
+function Dashboard({ categories, data, filters, onApplyFilters, onViewTickets }) {
+    const emptyFilters = {
+        date_from: "",
+        date_to: "",
+        category_id: "",
+        status: "",
+        priority: "",
+        anonymity: "",
+    };
+    const [draftFilters, setDraftFilters] = useState(filters);
+
+    useEffect(() => setDraftFilters(filters), [filters]);
+
     const metrics = [
         ["Total tiket", data.total_tickets],
         ["Tiket hari ini", data.today_tickets],
@@ -1046,6 +1072,47 @@ function Dashboard({ data, onViewTickets }) {
                     Lihat semua tiket
                 </button>
             </div>
+            <form
+                className="mt-6 grid gap-3 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] p-4 sm:grid-cols-2 lg:grid-cols-5"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    onApplyFilters(draftFilters);
+                }}
+            >
+                <div className="grid grid-cols-2 gap-3 sm:col-span-2 lg:col-span-2">
+                    <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Dari tanggal
+                        <input className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" max={draftFilters.date_to || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_from: event.target.value })} type="date" value={draftFilters.date_from} />
+                    </label>
+                    <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Sampai tanggal
+                        <input className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" min={draftFilters.date_from || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_to: event.target.value })} type="date" value={draftFilters.date_to} />
+                    </label>
+                </div>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Kategori
+                    <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" onChange={(event) => setDraftFilters({ ...draftFilters, category_id: event.target.value })} value={draftFilters.category_id}>
+                        <option value="">Semua kategori</option>
+                        {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                    </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Status
+                    <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" onChange={(event) => setDraftFilters({ ...draftFilters, status: event.target.value })} value={draftFilters.status}>
+                        <option value="">Semua status</option><option value="Baru">Baru</option><option value="Diproses">Diproses</option><option value="Menunggu karyawan">Menunggu karyawan</option><option value="Selesai">Selesai</option>
+                    </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Prioritas
+                    <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" onChange={(event) => setDraftFilters({ ...draftFilters, priority: event.target.value })} value={draftFilters.priority}>
+                        <option value="">Semua prioritas</option><option value="Rendah">Rendah</option><option value="Sedang">Sedang</option><option value="Tinggi">Tinggi</option>
+                    </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-[#49665d]">Identitas pengirim
+                    <select className="min-h-11 rounded-xl border border-[#aebfb6] bg-white px-3 text-sm font-normal" onChange={(event) => setDraftFilters({ ...draftFilters, anonymity: event.target.value })} value={draftFilters.anonymity}>
+                        <option value="">Semua tiket</option><option value="anonymous">Anonim</option><option value="identified">Tidak anonim</option>
+                    </select>
+                </label>
+                <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4">
+                    <button className="min-h-11 rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50]" type="submit">Terapkan filter</button>
+                    <button className="min-h-11 rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => { setDraftFilters(emptyFilters); onApplyFilters(emptyFilters); }} type="button">Reset</button>
+                </div>
+            </form>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-3 xl:grid-cols-5">
                 {metrics.map(([label, value]) => (
                     <article
@@ -1495,7 +1562,12 @@ function Tickets({
                     </button>
                 </div>
             </form>
-            <div className="mt-5 grid gap-3">
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#587068]" aria-label="Keterangan warna tiket">
+                <span className="font-semibold text-[#315b50]">Keterangan warna</span>
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-[#aebfb6] bg-white" />Sudah direspons</span>
+                <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3 w-3 rounded-full border border-[#e2be47] bg-[#fff4c2]" />Belum direspons</span>
+            </div>
+            <div className="mt-3 grid gap-3">
                 {suggestions.length === 0 ? (
                     <p className="rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-10 text-center text-sm text-[#587068]">
                         Tidak ada tiket yang sesuai dengan filter.
@@ -1503,7 +1575,7 @@ function Tickets({
                 ) : (
                     suggestions.map((item) => (
                         <article
-                            className="flex flex-col gap-4 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6] px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                            className={`flex flex-col gap-4 rounded-2xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between ${item.management_responses_count === 0 ? "border-[#e2be47] bg-[#fff4c2]" : "border-[#d4ddd6] bg-white"}`}
                             key={item.id}
                         >
                             <div className="min-w-0">
@@ -1511,25 +1583,27 @@ function Tickets({
                                     <p className="text-xs font-bold tracking-wide text-[#b55234]">
                                         {item.ticket_number}
                                     </p>
-                                    {item.management_responses_count === 0 && (
-                                        <span className="inline-flex items-center rounded-full bg-[#fff0f0] px-2.5 py-1 text-xs font-bold text-[#a22c2c]">
-                                            Belum direspons
-                                        </span>
-                                    )}
+                                    <span className="inline-flex items-center rounded-full bg-[#edf3ee] px-2.5 py-1 text-xs font-semibold text-[#315b50]">
+                                        {item.is_anonymous
+                                            ? "Anonim"
+                                            : `${item.submitted_by?.first_name ?? "Karyawan"} ${item.submitted_by?.last_name ?? ""}`}
+                                    </span>
                                 </div>
-                                <h2 className="mt-1 truncate font-serif text-xl font-bold">
-                                    {item.title}
-                                </h2>
-                                <p className="mt-2 text-sm text-[#587068]">
-                                    {item.category?.name} ·{" "}
-                                    {new Date(
-                                        item.submitted_at,
-                                    ).toLocaleDateString("id-ID")}{" "}
-                                    ·{" "}
-                                    {item.is_anonymous
-                                        ? "Anonim"
-                                        : `${item.submitted_by?.first_name ?? "Karyawan"} ${item.submitted_by?.last_name ?? ""}`}
-                                </p>
+                                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                                    <h2 className="min-w-0 font-serif text-xl font-bold">
+                                        {item.title}
+                                    </h2>
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-[#d4ddd6] text-sm text-[#587068] sm:border-l sm:pl-4">
+                                        <span className="rounded-full bg-[#edf3ee] px-2.5 py-1 text-xs font-semibold text-[#315b50]">
+                                            {item.category?.name}
+                                        </span>
+                                        <span>
+                                            {new Date(
+                                                item.submitted_at,
+                                            ).toLocaleDateString("id-ID")}
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
                             <button
                                 className="min-h-11 self-end rounded-xl bg-[#183f37] px-4 text-sm font-semibold text-white hover:bg-[#315b50] sm:self-auto"
@@ -1839,6 +1913,9 @@ function Categories({
                     <table className="min-w-[44rem] w-full border-collapse text-left text-sm">
                         <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
                             <tr>
+                                <th className="w-16 px-5 py-4 font-semibold">
+                                    No.
+                                </th>
                                 <th
                                     aria-sort={
                                         sort.key === "name"
@@ -1902,11 +1979,14 @@ function Categories({
                         </thead>
                         <tbody>
                             {visibleCategories.length ? (
-                                visibleCategories.map((category) => (
+                                visibleCategories.map((category, index) => (
                                     <tr
                                         className="border-b border-[#e0e7e1] last:border-b-0"
                                         key={category.id}
                                     >
+                                        <td className="px-5 py-4 font-semibold text-[#49665d]">
+                                            {(currentPage - 1) * rowsPerPage + index + 1}
+                                        </td>
                                         <td className="px-5 py-4 font-semibold text-[#183f37]">
                                             {category.name}
                                         </td>
@@ -1951,7 +2031,7 @@ function Categories({
                                 <tr>
                                     <td
                                         className="px-5 py-10 text-center text-sm text-[#587068]"
-                                        colSpan="4"
+                                        colSpan="5"
                                     >
                                         {search
                                             ? "Kategori yang dicari tidak ditemukan."
@@ -2168,30 +2248,47 @@ function Departments({ departments, onCreate, onUpdate }) {
                 className="mt-5 overflow-hidden rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"
             >
                 {departments.length ? (
-                    <ul className="divide-y divide-[#e0e7e1]">
-                        {departments.map((department) => (
-                            <li
-                                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                                key={department.id}
-                            >
-                                <div>
-                                    <h2 className="font-semibold text-[#183f37]">
-                                        {department.name}
-                                    </h2>
-                                    <p className="mt-1 text-sm text-[#587068]">
-                                        Kode: {department.code} · {department.is_active ? "Aktif" : "Nonaktif"}
-                                    </p>
-                                </div>
-                                <button
-                                    className="min-h-11 self-start rounded-xl border border-[#aebfb6] px-4 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b1742] sm:self-auto"
-                                    onClick={() => startEditing(department)}
-                                    type="button"
-                                >
-                                    Edit
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
+                    <>
+                        <div className="sm:hidden">
+                            {departments.map((department, index) => (
+                                <article className="border-b border-[#e0e7e1] p-4 last:border-b-0" key={department.id}>
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-bold tracking-wide text-[#b55234]">No. {index + 1}</p>
+                                            <h2 className="mt-1 font-serif text-lg font-bold text-[#183f37]">{department.name}</h2>
+                                            <p className="mt-1 text-sm text-[#49665d]">Kode: {department.code}</p>
+                                        </div>
+                                        <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${department.is_active ? "bg-[#edf3ee] text-[#315b50]" : "bg-[#f5eff9] text-[#6b1742]"}`}>{department.is_active ? "Aktif" : "Nonaktif"}</span>
+                                    </div>
+                                    <button className="mt-4 min-h-11 w-full rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => startEditing(department)} type="button">Edit</button>
+                                </article>
+                            ))}
+                        </div>
+                        <div className="hidden overflow-x-auto sm:block">
+                            <table className="min-w-[44rem] w-full border-collapse text-left text-sm">
+                                <thead className="border-b border-[#d4ddd6] bg-[#edf3ee] text-xs text-[#315b50]">
+                                    <tr>
+                                        <th className="w-16 px-5 py-4 font-semibold">No.</th>
+                                        <th className="px-5 py-4 font-semibold">Nama divisi</th>
+                                        <th className="px-5 py-4 font-semibold">Kode divisi</th>
+                                        <th className="px-5 py-4 font-semibold">Status</th>
+                                        <th className="px-5 py-4 text-left font-semibold">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {departments.map((department, index) => (
+                                        <tr className="border-b border-[#e0e7e1] last:border-b-0" key={department.id}>
+                                            <td className="px-5 py-4 font-semibold text-[#49665d]">{index + 1}</td>
+                                            <td className="px-5 py-4 font-semibold text-[#183f37]">{department.name}</td>
+                                            <td className="px-5 py-4 text-[#49665d]">{department.code}</td>
+                                            <td className="px-5 py-4"><span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${department.is_active ? "bg-[#edf3ee] text-[#315b50]" : "bg-[#f5eff9] text-[#6b1742]"}`}>{department.is_active ? "Aktif" : "Nonaktif"}</span></td>
+                                            <td className="px-5 py-4"><button className="min-h-10 rounded-xl border border-[#aebfb6] px-3 text-sm font-semibold text-[#315b50] hover:bg-[#edf3ee]" onClick={() => startEditing(department)} type="button">Edit</button></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 ) : (
                     <p className="px-5 py-10 text-center text-sm text-[#587068]">
                         Belum ada divisi. Tambahkan divisi pertama melalui form di atas.
@@ -3707,6 +3804,7 @@ export default function ManagementPortal() {
     const [notifications, setNotifications] = useState([]);
     const [notificationOpen, setNotificationOpen] = useState(false);
     const [masterDataOpen, setMasterDataOpen] = useState(false);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const notificationReady = useRef(false);
     const unreadNotificationIds = useRef(new Set());
     const ticketFiltersRef = useRef({
@@ -3726,6 +3824,37 @@ export default function ManagementPortal() {
         recent_tickets: [],
         category_complaints: [],
     });
+    const [dashboardFilters, setDashboardFilters] = useState({
+        date_from: "",
+        date_to: "",
+        category_id: "",
+        status: "",
+        priority: "",
+        anonymity: "",
+    });
+
+    const dashboardQuery = (filters) => {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value) params.set(key, value);
+        });
+
+        return params.toString();
+    };
+
+    const applyDashboardFilters = async (filters) => {
+        setDashboardFilters(filters);
+        try {
+            setError("");
+            const query = dashboardQuery(filters);
+            const data = await jsonRequest(
+                `/management/dashboard${query ? `?${query}` : ""}`,
+            );
+            setDashboard(data.dashboard ?? {});
+        } catch (exception) {
+            setError(exception.message);
+        }
+    };
 
     const load = async (
         account = user,
@@ -3747,10 +3876,11 @@ export default function ManagementPortal() {
             if (from) params.set("date_from", from);
             if (to) params.set("date_to", to);
             if (category !== "all") params.set("category_id", category);
+            const dashboardFilterQuery = dashboardQuery(dashboardFilters);
             const requests = [
                 jsonRequest(`/management/suggestions?${params.toString()}`),
                 jsonRequest("/management/ticket-categories"),
-                jsonRequest("/management/dashboard"),
+                jsonRequest(`/management/dashboard${dashboardFilterQuery ? `?${dashboardFilterQuery}` : ""}`),
                 jsonRequest("/management/knowledge-departments"),
             ];
             if (account.role === "super_admin")
@@ -4078,6 +4208,20 @@ export default function ManagementPortal() {
                         </p>
                     </div>
                     <div className="flex items-center gap-3">
+                        <button
+                            aria-controls="management-navigation"
+                            aria-expanded={mobileMenuOpen}
+                            aria-label="Buka menu"
+                            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#aebfb6] px-3 text-[#315b50] hover:bg-[#edf3ee] lg:hidden"
+                            onClick={() => setMobileMenuOpen(true)}
+                            type="button"
+                        >
+                            <span aria-hidden="true" className="grid gap-1">
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                            </span>
+                        </button>
                         <NotificationMenu
                             notifications={notifications}
                             onOpen={openNotification}
@@ -4106,22 +4250,46 @@ export default function ManagementPortal() {
                 </div>
             </header>
             <div className="min-w-0 lg:ml-64">
+                {mobileMenuOpen && (
+                    <button
+                        aria-label="Tutup menu"
+                        className="fixed inset-0 z-40 bg-[#183f37]/45 lg:hidden"
+                        onClick={() => setMobileMenuOpen(false)}
+                        type="button"
+                    />
+                )}
                 <nav
                     aria-label="Menu Management"
-                    className="flex min-w-0 gap-2 overflow-x-auto border-b border-[#d4ddd6] bg-[#fbfaf6] px-5 py-3 lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64 lg:flex-col lg:gap-2 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-r lg:border-[#315b50] lg:bg-[#183f37] lg:px-4 lg:py-6"
+                    className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col gap-2 overflow-y-auto overscroll-contain border-r border-[#315b50] bg-[#183f37] px-4 py-6 transition-transform motion-reduce:transition-none ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full"} lg:w-64 lg:translate-x-0`}
+                    id="management-navigation"
                 >
-                    <div className="hidden px-3 pb-5 lg:block">
-                        <p className="font-serif text-xl font-bold text-white">Suara Karyawan</p>
-                        <p className="mt-1 text-xs font-semibold tracking-[0.14em] text-[#c9ddd1]">MANAGEMENT</p>
+                    <div className="flex items-start justify-between gap-3 px-3 pb-5">
+                        <div>
+                            <p className="font-serif text-xl font-bold text-white">Suara Karyawan</p>
+                            <p className="mt-1 text-xs font-semibold tracking-[0.14em] text-[#c9ddd1]">MANAGEMENT</p>
+                        </div>
+                        <button
+                            aria-label="Sembunyikan menu"
+                            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[#dcebe1] hover:bg-[#315b50] lg:hidden"
+                            onClick={() => setMobileMenuOpen(false)}
+                            type="button"
+                        >
+                            <span aria-hidden="true" className="grid gap-1">
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                                <span className="block h-0.5 w-5 rounded-full bg-current" />
+                            </span>
+                        </button>
                     </div>
                     {menu.flatMap((item) => [
                         <button
                             aria-pressed={view === item.key}
-                            className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === item.key ? "bg-[#183f37] text-white lg:bg-white lg:text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"} lg:w-full`}
+                            className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === item.key ? "bg-white text-[#183f37]" : "text-[#dcebe1] hover:bg-[#315b50]"} lg:w-full`}
                             key={item.key}
                             onClick={() => {
                                 setDetailTicket(null);
                                 setView(item.key);
+                                setMobileMenuOpen(false);
                             }}
                             type="button"
                         >
@@ -4133,7 +4301,7 @@ export default function ManagementPortal() {
                                       <button
                                           aria-controls="master-data-menu"
                                           aria-expanded={masterDataExpanded}
-                                          className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-sm font-semibold ${masterDataExpanded ? "bg-[#edf3ee] text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"}`}
+                                          className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-sm font-semibold ${masterDataExpanded ? "bg-[#edf3ee] text-[#183f37]" : "text-[#dcebe1] hover:bg-[#315b50]"}`}
                                           onClick={() => setMasterDataOpen((open) => !open)}
                                           type="button"
                                       >
@@ -4143,19 +4311,20 @@ export default function ManagementPortal() {
                                           </span>
                                       </button>
                                       {masterDataExpanded && (
-                                          <div className="mt-2 flex gap-2 lg:ml-3 lg:block lg:space-y-2" id="master-data-menu">
+                                          <div className="mt-2 space-y-2 lg:ml-3" id="master-data-menu">
                                               {[
                                                   { key: "departments", label: "Divisi" },
                                                   { key: "categories", label: "Kategori Masukan" },
                                               ].map((masterItem) => (
                                                   <button
                                                       aria-current={view === masterItem.key ? "page" : undefined}
-                                                      className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === masterItem.key ? "bg-[#183f37] text-white lg:bg-white lg:text-[#183f37]" : "border border-[#d4ddd6] bg-[#fbfaf6] text-[#315b50] hover:bg-[#edf3ee] lg:border-transparent lg:bg-transparent lg:text-[#dcebe1] lg:hover:bg-[#315b50]"} lg:w-full`}
+                                                      className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === masterItem.key ? "bg-white text-[#183f37]" : "text-[#dcebe1] hover:bg-[#315b50]"} lg:w-full`}
                                                       key={masterItem.key}
                                                       onClick={() => {
                                                           setDetailTicket(null);
                                                           setView(masterItem.key);
                                                           setMasterDataOpen(true);
+                                                          setMobileMenuOpen(false);
                                                       }}
                                                       type="button"
                                                   >
@@ -4198,7 +4367,10 @@ export default function ManagementPortal() {
                         <ActivityLogs />
                     ) : view === "dashboard" ? (
                         <Dashboard
+                            categories={categories}
                             data={dashboard}
+                            filters={dashboardFilters}
+                            onApplyFilters={applyDashboardFilters}
                             onViewTickets={() => setView("tickets")}
                         />
                     ) : view === "tickets" ? (
