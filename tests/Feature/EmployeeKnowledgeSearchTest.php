@@ -13,7 +13,7 @@ class EmployeeKnowledgeSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_employee_can_find_knowledge_by_any_word_in_its_title(): void
+    public function test_employee_can_find_tagged_knowledge_by_any_word_in_its_title(): void
     {
         $employee = User::factory()->create();
         $category = SuggestionCategory::query()->create(['name' => 'Fasilitas', 'is_active' => true]);
@@ -40,6 +40,20 @@ class EmployeeKnowledgeSearchTest extends TestCase
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
+        ]);
+
+        $taggedDepartmentId = (string) Str::uuid7();
+        DB::table('departments')->insert([
+            'id' => $taggedDepartmentId,
+            'name' => 'HRD',
+            'code' => 'HRD',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('knowledge_article_departments')->insert([
+            'knowledge_article_id' => $matchingArticleId,
+            'department_id' => $taggedDepartmentId,
         ]);
 
         $this->actingAs($employee)

@@ -728,7 +728,7 @@ function TicketDetailPage({
                                 className="text-sm font-semibold text-[#315b50]"
                                 id="knowledge-departments-label"
                             >
-                                Berlaku untuk Divisi
+                                Tag Knowledge
                             </label>
                             <Select
                                 aria-labelledby="knowledge-departments-label"
@@ -738,8 +738,8 @@ function TicketDetailPage({
                                 isMulti
                                 noOptionsMessage={() =>
                                     departmentSearch.trim().length < 2
-                                        ? "Ketik minimal 2 huruf untuk mencari divisi."
-                                        : "Divisi tidak ditemukan."
+                                        ? "Ketik minimal 2 huruf untuk mencari tag."
+                                        : "Tag tidak ditemukan."
                                 }
                                 onInputChange={(inputValue, { action }) => {
                                     if (action === "input-change")
@@ -756,13 +756,13 @@ function TicketDetailPage({
                                     if (ids.length) setPublishAsKnowledge(true);
                                 }}
                                 options={visibleDepartmentOptions}
-                                placeholder="Pilih satu atau lebih divisi..."
+                                placeholder="Pilih satu atau lebih tag..."
                                 value={departmentOptions.filter((option) =>
                                     departmentIds.includes(option.value),
                                 )}
                             />
                             <p className="text-xs leading-5 text-[#587068]">
-                                Pilih divisi bila Knowledge hanya berlaku untuk divisi tertentu. Kosongkan untuk semua divisi.
+                                Tag membantu mengelompokkan Knowledge. Tag tidak membatasi siapa yang dapat mencarinya.
                             </p>
                         </div>
                         <button
@@ -904,20 +904,20 @@ function MasterKnowledge({ categories, departments }) {
                         <textarea className="min-h-24 rounded-xl border border-[#aebfb6] bg-white px-3 py-2 font-normal text-[#183f37]" required value={form.question} onChange={(event) => setForm({ ...form, question: event.target.value })} />
                     </label>
                     <div className="grid gap-1.5 rounded-xl border border-[#d4ddd6] bg-[#edf3ee] p-3">
-                        <label className="text-sm font-semibold text-[#315b50]" id="master-knowledge-departments-label">Berlaku untuk Divisi</label>
+                        <label className="text-sm font-semibold text-[#315b50]" id="master-knowledge-departments-label">Tag Knowledge</label>
                         <Select
                             aria-labelledby="master-knowledge-departments-label"
                             classNamePrefix="role-select"
                             closeMenuOnSelect={false}
                             inputId="master-knowledge-departments"
                             isMulti
-                            noOptionsMessage={() => "Divisi tidak ditemukan."}
+                            noOptionsMessage={() => "Tag tidak ditemukan."}
                             onChange={(options) => setForm({ ...form, department_ids: (options ?? []).map((option) => option.value) })}
                             options={departmentOptions}
-                            placeholder="Pilih satu atau lebih divisi..."
+                            placeholder="Pilih satu atau lebih tag..."
                             value={departmentOptions.filter((option) => form.department_ids.includes(option.value))}
                         />
-                        <p className="text-xs leading-5 text-[#587068]">Kosongkan agar Knowledge berlaku untuk semua divisi.</p>
+                        <p className="text-xs leading-5 text-[#587068]">Pilih tag yang terkait, misalnya HRD. Tag tidak membatasi hasil pencarian karyawan.</p>
                     </div>
                     <label className="grid gap-1.5 text-sm font-semibold text-[#49665d]"><span>Jawaban <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only">wajib diisi</span></span>
                         <Editor
@@ -954,7 +954,7 @@ function MasterKnowledge({ categories, departments }) {
                                 <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold text-[#8a5b13]">{article.category_name}</p><h2 className="mt-1 font-semibold text-[#183f37]">{article.title || article.question}</h2></div><div className="flex gap-2"><button className="min-h-9 rounded-lg border border-[#aebfb6] px-3 text-xs font-semibold text-[#315b50] hover:bg-[#edf3ee]" type="button" onClick={() => editArticle(article)}>Edit</button><button className="min-h-9 rounded-lg border border-[#d8aaa0] px-3 text-xs font-semibold text-[#9b3b2a] hover:bg-[#fff4ee]" type="button" onClick={() => deleteArticle(article)}>Hapus</button></div></div>
                                 {article.title && <p className="mt-3 font-bold text-[#183f37]">{article.question}</p>}
                                 <div className="mt-3 flex flex-wrap gap-1.5">
-                                    {article.departments?.length ? article.departments.map((department) => <span className="rounded-full bg-[#edf3ee] px-2.5 py-1 text-xs font-semibold text-[#315b50]" key={department.id}>{department.name}</span>) : <span className="rounded-full bg-[#f3f0e9] px-2.5 py-1 text-xs font-semibold text-[#587068]">Semua divisi</span>}
+                                    {article.departments?.length ? article.departments.map((tag) => <span className="rounded-full bg-[#edf3ee] px-2.5 py-1 text-xs font-semibold text-[#315b50]" key={tag.id}>{tag.name}</span>) : <span className="rounded-full bg-[#f3f0e9] px-2.5 py-1 text-xs font-semibold text-[#587068]">Tanpa tag</span>}
                                 </div>
                                 <div
                                     className="mt-2 text-sm leading-6 text-[#49665d] [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6"

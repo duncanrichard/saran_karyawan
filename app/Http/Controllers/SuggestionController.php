@@ -31,7 +31,6 @@ class SuggestionController extends Controller
     public function knowledge(Request $request): JsonResponse
     {
         $data = $request->validate(['category_id' => ['nullable', 'uuid'], 'q' => ['nullable', 'string', 'max:120']]);
-        $departmentId = $request->user()->department_id;
         $searchTerms = collect(preg_split('/\s+/', trim((string) ($data['q'] ?? ''))))
             ->filter()
             ->unique()
@@ -61,22 +60,6 @@ class SuggestionController extends Controller
         }
 
         $articles = DB::table('knowledge_articles')
-            ->where(function ($query) use ($departmentId): void {
-                $query->whereNotExists(function ($assignments): void {
-                    $assignments->selectRaw('1')
-                        ->from('knowledge_article_departments as assignments')
-                        ->whereColumn('assignments.knowledge_article_id', 'knowledge_articles.id');
-                });
-
-                if ($departmentId) {
-                    $query->orWhereExists(function ($assignments) use ($departmentId): void {
-                        $assignments->selectRaw('1')
-                            ->from('knowledge_article_departments as assignments')
-                            ->whereColumn('assignments.knowledge_article_id', 'knowledge_articles.id')
-                            ->where('assignments.department_id', $departmentId);
-                    });
-                }
-            })
             ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('category_id', $categoryId))
             ->when($searchTerms->isNotEmpty(), function ($query) use ($searchTerms, $searchOperator): void {
                 $query->where(function ($nested) use ($searchTerms, $searchOperator): void {
@@ -88,18 +71,18 @@ class SuggestionController extends Controller
             })
             ->orderByDesc('created_at')->limit(10)->get(['id', 'title', 'question', 'answer']);
 
-        $departmentsByArticle = DB::table('knowledge_article_departments as assignments')
+        $tagsByArticle = DB::table('knowledge_article_departments as assignments')
             ->join('departments', 'departments.id', '=', 'assignments.department_id')
             ->whereIn('assignments.knowledge_article_id', $articles->pluck('id'))
             ->orderBy('departments.name')
             ->get(['assignments.knowledge_article_id', 'departments.id', 'departments.name'])
             ->groupBy('knowledge_article_id');
 
-        $articles->each(function (object $article) use ($departmentsByArticle): void {
-            $article->departments = ($departmentsByArticle->get($article->id) ?? collect())
-                ->map(fn (object $department) => [
-                    'id' => $department->id,
-                    'name' => $department->name,
+        $articles->each(function (object $article) use ($tagsByArticle): void {
+            $article->tags = ($tagsByArticle->get($article->id) ?? collect())
+                ->map(fn (object $tag) => [
+                    'id' => $tag->id,
+                    'name' => $tag->name,
                 ])
                 ->values();
         });

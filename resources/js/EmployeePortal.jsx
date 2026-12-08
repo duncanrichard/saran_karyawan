@@ -329,17 +329,17 @@ function SuggestionSubmission({
                                                             __html: sanitizeResponseHtml(article.answer),
                                                         }}
                                                     />
-                                                    {article.departments?.length > 0 && (
+                                                    {article.tags?.length > 0 && (
                                                         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                                                             <span className="font-semibold text-[#587068]">
-                                                                Divisi terkait:
+                                                                Tag:
                                                             </span>
-                                                            {article.departments.map((department) => (
+                                                            {article.tags.map((tag) => (
                                                                 <span
                                                                     className="rounded-full bg-[#edf3ee] px-2.5 py-1 font-semibold text-[#315b50]"
-                                                                    key={department.id}
+                                                                    key={tag.id}
                                                                 >
-                                                                    {department.name}
+                                                                    {tag.name}
                                                                 </span>
                                                             ))}
                                                         </div>
