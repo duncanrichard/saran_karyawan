@@ -61,10 +61,11 @@ class ManagementSecurityScopeTest extends TestCase
             ->assertJsonMissing(['id' => $restrictedCategory->id]);
     }
 
-    public function test_management_can_only_load_knowledge_for_a_ticket_category_it_handles(): void
+    public function test_management_can_load_knowledge_from_any_category_for_an_allowed_ticket(): void
     {
         $allowedCategory = SuggestionCategory::query()->create(['name' => 'Knowledge yang diizinkan', 'is_active' => true]);
         $restrictedCategory = SuggestionCategory::query()->create(['name' => 'Knowledge yang dibatasi', 'is_active' => true]);
+        $knowledgeCategory = SuggestionCategory::query()->create(['name' => 'Knowledge lintas kategori', 'is_active' => true]);
         $manager = $this->managerFor($allowedCategory);
         $manager->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'ticket.reply', 'guard_name' => 'web']));
         $allowedTicket = $this->createSuggestion($allowedCategory, 'SRN-KNOWLEDGE-ALLOWED');
@@ -81,12 +82,29 @@ class ManagementSecurityScopeTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $crossCategoryArticleId = (string) Str::uuid7();
+        DB::table('knowledge_articles')->insert([
+            'id' => $crossCategoryArticleId,
+            'category_id' => $knowledgeCategory->id,
+            'created_by' => $manager->id,
+            'title' => 'Jawaban Seragam',
+            'question' => 'Bagaimana mengajukan Seragam?',
+            'answer' => '<p>Ajukan formulir Seragam ke HR.</p>',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->actingAs($manager)
             ->getJson("/management/suggestions/{$allowedTicket->id}/knowledge?q=fasilitas")
             ->assertOk()
             ->assertJsonPath('articles.0.id', $articleId)
             ->assertJsonPath('articles.0.answer', '<p>Perbaikan dijadwalkan pekan ini.</p>');
+
+        $this->actingAs($manager)
+            ->getJson("/management/suggestions/{$allowedTicket->id}/knowledge?q=seragam")
+            ->assertOk()
+            ->assertJsonPath('articles.0.id', $crossCategoryArticleId)
+            ->assertJsonPath('articles.0.category_name', 'Knowledge lintas kategori');
 
         $this->actingAs($manager)
             ->postJson("/management/suggestions/{$allowedTicket->id}/messages", [

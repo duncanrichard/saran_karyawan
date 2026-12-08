@@ -287,19 +287,20 @@ class ManagementController extends Controller
             'q' => ['required', 'string', 'max:120'],
         ]);
         $query = trim($data['q']);
+        $searchOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         return response()->json([
-            'articles' => DB::table('knowledge_articles')
-                ->where('category_id', $suggestion->category_id)
-                ->where(function ($articles) use ($query): void {
+            'articles' => DB::table('knowledge_articles as articles')
+                ->join('suggestion_categories as categories', 'categories.id', '=', 'articles.category_id')
+                ->where(function ($articles) use ($query, $searchOperator): void {
                     $articles
-                        ->where('title', 'like', "%{$query}%")
-                        ->orWhere('question', 'like', "%{$query}%")
-                        ->orWhere('answer', 'like', "%{$query}%");
+                        ->where('articles.title', $searchOperator, "%{$query}%")
+                        ->orWhere('articles.question', $searchOperator, "%{$query}%")
+                        ->orWhere('articles.answer', $searchOperator, "%{$query}%");
                 })
-                ->orderByDesc('updated_at')
+                ->orderByDesc('articles.updated_at')
                 ->limit(10)
-                ->get(['id', 'title', 'question', 'answer']),
+                ->get(['articles.id', 'articles.title', 'articles.question', 'articles.answer', 'categories.name as category_name']),
         ]);
     }
 

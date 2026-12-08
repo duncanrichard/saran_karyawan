@@ -6,11 +6,11 @@ Mempercepat management menjawab tiket berulang dengan mengirim jawaban dari arti
 
 ## Pendekatan yang dipilih
 
-Management mencari artikel Knowledge yang relevan dengan kategori tiket, memilih satu artikel, lalu mengirim jawabannya apa adanya sebagai respons baru. Pendekatan ini dipilih karena pengguna memilih pengiriman langsung; menyalin isi ke editor dan mengubah artikel sumber tidak termasuk cakupan.
+Management mencari artikel Knowledge dari semua kategori berdasarkan kata kunci, memilih satu artikel, lalu mengirim jawabannya apa adanya sebagai respons baru. Pendekatan ini dipilih agar Knowledge yang relevan tetap dapat digunakan ketika kategori artikel dan tiket berbeda; menyalin isi ke editor dan mengubah artikel sumber tidak termasuk cakupan.
 
 ## Perilaku
 
-- Modal tiket menampilkan pencarian artikel Knowledge pada kategori tiket aktif.
+- Modal tiket menampilkan pencarian artikel Knowledge lintas kategori berdasarkan kata kunci.
 - Hasil memuat judul dan pertanyaan agar management dapat mengenali artikel yang tepat.
 - Tombol kirim memakai isi jawaban artikel sebagai body pesan baru, lalu menutup modal seperti pengiriman respons biasa.
 - Balasan manual yang sudah ada tetap tersedia dan tidak berubah.
@@ -18,12 +18,12 @@ Management mencari artikel Knowledge yang relevan dengan kategori tiket, memilih
 
 ## Keamanan dan data
 
-- Endpoint khusus management hanya menampilkan artikel pada kategori tiket yang sedang ditangani.
-- Hak akses kategori management dan super admin mengikuti pemeriksaan tiket yang ada.
+- Endpoint khusus management hanya dapat dipakai setelah akses terhadap tiket diverifikasi, lalu mencari seluruh artikel Knowledge berdasarkan kata kunci.
+- Hak akses tiket management dan super admin tetap mengikuti pemeriksaan tiket yang ada.
 - Pengiriman tetap melalui endpoint respons yang sama sehingga notifikasi karyawan dan pencatatan pesan konsisten.
 
 ## Pengujian
 
-- Uji management dapat mengambil dan mengirim artikel Knowledge untuk kategori yang diizinkan.
-- Uji management tidak dapat mengambil atau memakai artikel dari kategori lain.
+- Uji management dapat menemukan dan mengirim artikel Knowledge dari kategori mana pun ketika kata kunci cocok.
+- Uji management tetap tidak dapat mencari atau mengirim respons pada tiket di luar cakupan aksesnya.
 - Uji isi balasan tersimpan sama dengan jawaban artikel dan artikel sumber tidak berubah.

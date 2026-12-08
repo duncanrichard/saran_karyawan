@@ -621,7 +621,7 @@ function TicketDetailPage({
                             Gunakan jawaban dari Knowledge
                         </h4>
                         <p className="mt-1 text-sm leading-6 text-[#587068]">
-                            Pilih jawaban yang sesuai kategori tiket ini. Jawaban dikirim apa adanya dan artikel sumber tidak diubah.
+                            Cari berdasarkan kata kunci dari semua kategori, lalu pilih jawaban yang relevan. Jawaban dikirim apa adanya dan artikel sumber tidak diubah.
                         </p>
                         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
                             <label className="sr-only" htmlFor="knowledge-search">
@@ -669,8 +669,11 @@ function TicketDetailPage({
                                                 <span aria-hidden="true" className="hidden text-xl text-[#315b50] group-open:inline">−</span>
                                             </summary>
                                             <div className="border-t border-[#e0e7e1] px-3 py-3">
+                                                <p className="text-xs font-semibold text-[#587068]">
+                                                    Kategori: {article.category_name}
+                                                </p>
                                                 {article.title && (
-                                                    <p className="text-sm font-bold leading-6 text-[#183f37]">
+                                                    <p className="mt-2 text-sm font-bold leading-6 text-[#183f37]">
                                                         {article.question.replaceAll("&nbsp;", " ")}
                                                     </p>
                                                 )}
@@ -694,7 +697,7 @@ function TicketDetailPage({
                                 ))}
                             </ul>
                         ) : knowledgeSearch ? (
-                            <p className="mt-3 text-sm text-[#587068]">Belum ada Knowledge untuk kategori tiket ini. Tulis respons manual di bawah.</p>
+                            <p className="mt-3 text-sm text-[#587068]">Belum ada Knowledge yang cocok dengan kata kunci tersebut. Coba kata kunci lain atau tulis respons manual di bawah.</p>
                         ) : (
                             <p className="mt-3 text-sm text-[#587068]">Masukkan kata kunci untuk menampilkan pertanyaan dan jawaban Knowledge.</p>
                         )}
