@@ -38,7 +38,7 @@ return new class extends Migration
             ['Proses kerja', 'Usulan penyederhanaan atau perbaikan alur kerja.'],
             ['Teknologi', 'Usulan terkait aplikasi, perangkat, atau sistem informasi.'],
             ['Kesejahteraan', 'Usulan terkait kesejahteraan dan pengalaman karyawan.'],
-            ['Lainnya', 'Saran yang belum sesuai kategori lain.'],
+            ['Lainnya', 'Suara yang belum sesuai kategori lain.'],
         ] as [$name, $description]) {
             DB::table('suggestion_categories')->insertOrIgnore([
                 'id' => (string) Str::uuid7(),

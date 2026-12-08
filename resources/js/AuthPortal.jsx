@@ -28,9 +28,9 @@ function AuthLayout({ children, subtitle, title }) {
                 <section>
                     <div className="flex items-center gap-3">
                         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#ffe200] font-serif text-xl font-bold text-[#111421]">S</span>
-                        <span className="font-serif text-xl font-bold">Suara Karyawan</span>
+                        <span className="font-serif text-xl font-bold">Swara Karyawan</span>
                     </div>
-                    <p className="mt-16 text-xs font-bold tracking-[0.18em] text-[#ffe200]">RUANG SARAN INTERNAL</p>
+                    <p className="mt-16 text-xs font-bold tracking-[0.18em] text-[#ffe200]">RUANG SUARA INTERNAL</p>
                     <h1 className="mt-5 max-w-lg font-serif text-5xl font-bold leading-[0.96] sm:text-6xl">{title}</h1>
                     <p className="mt-6 max-w-md text-base leading-8 text-[#c9d1dd]">{subtitle}</p>
                 </section>
@@ -290,7 +290,7 @@ export default function AuthPortal() {
     }
 
     return (
-        <AuthLayout title="Sampaikan saran dengan aman.">
+        <AuthLayout title="Sampaikan suara dengan aman.">
             <p className="text-xs font-bold tracking-[0.14em] text-[#ffe200]">SIGN IN KARYAWAN</p>
             <h2 className="mt-3 font-serif text-3xl font-bold">Masuk ke akun Anda</h2>
             <SuccessMessage message={success} />

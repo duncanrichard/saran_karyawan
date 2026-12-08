@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Atur ulang password Suara Karyawan</title>
+    <title>Atur ulang password Swara Karyawan</title>
 </head>
 <body style="margin:0; padding:0; background-color:#f5f1e8; color:#111a31; font-family:Arial, Helvetica, sans-serif;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f5f1e8;">
@@ -27,7 +27,7 @@
                                 </tr>
                             </table>
                             <p style="margin:0; color:#52627e; font-size:14px; line-height:1.6;">Tautan ini berlaku selama {{ $expiresInMinutes }} menit. Jika Anda tidak meminta pengaturan ulang password, abaikan email ini.</p>
-                            <p style="margin:22px 0 0; color:#293650; font-size:14px; line-height:1.6;">Salam,<br>Suara Karyawan</p>
+                            <p style="margin:22px 0 0; color:#293650; font-size:14px; line-height:1.6;">Salam,<br>Swara Karyawan</p>
                         </td>
                     </tr>
                 </table>

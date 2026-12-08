@@ -219,11 +219,11 @@ function Login({ onLogin }) {
                         SUARA KARYAWAN
                     </p>
                     <h1 className="mt-4 max-w-lg font-serif text-5xl font-bold leading-[0.96] sm:text-6xl">
-                        Management saran karyawan.
+                        Management suara karyawan.
                     </h1>
                     <p className="mt-6 max-w-md text-base leading-8 text-[#c9d1dd]">
                         Tinjau semua tiket, berikan respons, dan kelola kategori
-                        saran dari satu area yang aman.
+                        suara dari satu area yang aman.
                     </p>
                 </section>
                 <section className="rounded-[1.75rem] border border-[#344875] bg-[#111a31] p-6 shadow-[0_24px_55px_rgba(0,0,0,0.28)] sm:p-9">
@@ -1064,7 +1064,7 @@ function Dashboard({ categories, data, filters, onApplyFilters, onViewTickets })
                         Dashboard Management
                     </h1>
                     <p className="mt-2 text-sm leading-6 text-[#587068]">
-                        Ringkasan aktivitas saran karyawan saat ini.
+                        Ringkasan aktivitas suara karyawan saat ini.
                     </p>
                 </div>
                 <button
@@ -1783,10 +1783,10 @@ function Categories({
                 PENGELOLAAN
             </p>
             <h1 className="mt-2 font-serif text-4xl font-bold">
-                Kategori saran
+                Kategori suara
             </h1>
             <p className="mt-2 text-sm leading-6 text-[#587068]">
-                Kategori aktif tersedia di formulir saran karyawan.
+                Kategori aktif tersedia di formulir suara karyawan.
             </p>
             <form
                 className="mt-7 grid gap-3 rounded-[1.5rem] border border-[#d4ddd6] bg-[#fbfaf6] p-5 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end"
@@ -1828,7 +1828,7 @@ function Categories({
                 </button>
             </form>
             <section
-                aria-label="Tabel kategori saran"
+                aria-label="Tabel kategori suara"
                 className="mt-5 rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]"
             >
                 <div className="flex flex-col gap-3 border-b border-[#d4ddd6] p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -3779,6 +3779,56 @@ function Reports({ categories }) {
     );
 }
 
+function KnowledgeSearchReport() {
+    const [keywords, setKeywords] = useState([]);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        jsonRequest("/management/knowledge-searches")
+            .then((data) => setKeywords(data.keywords ?? []))
+            .catch((exception) => setError(exception.message))
+            .finally(() => setLoading(false));
+    }, []);
+
+    return (
+        <section>
+            <p className="text-sm font-semibold tracking-[0.14em] text-[#b55234]">
+                LAPORAN PENCARIAN
+            </p>
+            <h1 className="mt-2 font-serif text-4xl font-bold">
+                Kata kunci Knowledge
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-[#587068]">
+                Rekap pencarian Knowledge oleh karyawan, diurutkan dari yang paling sering dicari.
+            </p>
+            {error && <Notice>{error}</Notice>}
+            {loading ? (
+                <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm text-[#587068]">
+                    Memuat laporan pencarian...
+                </p>
+            ) : keywords.length === 0 ? (
+                <p className="mt-6 rounded-2xl border border-dashed border-[#b9c9bf] px-5 py-12 text-center text-sm leading-6 text-[#587068]">
+                    Belum ada kata kunci Knowledge yang dicari karyawan.
+                </p>
+            ) : (
+                <div className="mt-6 overflow-hidden rounded-2xl border border-[#d4ddd6] bg-[#fbfaf6]">
+                    <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-4 border-b border-[#d4ddd6] px-5 py-3 text-xs font-semibold text-[#587068] sm:grid-cols-[minmax(0,1fr)_7rem_11rem]">
+                        <span>Kata kunci</span><span className="text-right">Dicari</span><span className="hidden text-right sm:block">Terakhir dicari</span>
+                    </div>
+                    {keywords.map((item) => (
+                        <article className="grid grid-cols-[minmax(0,1fr)_5rem] gap-4 border-b border-[#e0e7e1] px-5 py-4 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_7rem_11rem]" key={item.keyword}>
+                            <p className="break-words font-semibold text-[#183f37]">{item.keyword}</p>
+                            <p className="text-right font-semibold text-[#315b50]">{item.search_count}×</p>
+                            <time className="hidden text-right text-sm text-[#587068] sm:block">{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(item.last_searched_at))}</time>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
 export default function ManagementPortal() {
     const [user, setUser] = useState(null);
     const [view, setView] = useState("dashboard");
@@ -3807,6 +3857,7 @@ export default function ManagementPortal() {
     const [notifications, setNotifications] = useState([]);
     const [notificationOpen, setNotificationOpen] = useState(false);
     const [masterDataOpen, setMasterDataOpen] = useState(false);
+    const [reportsOpen, setReportsOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const notificationReady = useRef(false);
     const unreadNotificationIds = useRef(new Set());
@@ -4185,7 +4236,6 @@ export default function ManagementPortal() {
         { key: "dashboard", label: "Dashboard" },
         { key: "tickets", label: "Semua tiket" },
         { key: "knowledge", label: "Master Knowledge" },
-        { key: "reports", label: "Laporan" },
         ...(user.role === "super_admin"
             ? [
                   { key: "accounts", label: "Akun & akses" },
@@ -4195,6 +4245,8 @@ export default function ManagementPortal() {
             : []),
     ];
     const masterDataExpanded = masterDataOpen;
+    const reportsExpanded =
+        reportsOpen || ["reports", "knowledge-search-report"].includes(view);
     const unreadCount = notifications.filter(
         (notification) => !notification.read_at,
     ).length;
@@ -4204,7 +4256,7 @@ export default function ManagementPortal() {
                 <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-10">
                     <div>
                         <p className="font-serif text-xl font-bold">
-                            Suara Karyawan
+                            Swara Karyawan
                         </p>
                         <p className="text-xs font-semibold text-[#587068]">
                             Management
@@ -4268,7 +4320,7 @@ export default function ManagementPortal() {
                 >
                     <div className="flex items-start justify-between gap-3 px-3 pb-5">
                         <div>
-                            <p className="font-serif text-xl font-bold text-white">Suara Karyawan</p>
+                            <p className="font-serif text-xl font-bold text-white">Swara Karyawan</p>
                             <p className="mt-1 text-xs font-semibold tracking-[0.14em] text-[#c9ddd1]">MANAGEMENT</p>
                         </div>
                         <button
@@ -4339,6 +4391,47 @@ export default function ManagementPortal() {
                                   </div>,
                               ]
                             : []),
+                        ...(item.key === "knowledge"
+                            ? [
+                                  <div className="shrink-0 lg:pt-2" key="reports">
+                                      <button
+                                          aria-controls="reports-menu"
+                                          aria-expanded={reportsExpanded}
+                                          className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-sm font-semibold ${reportsExpanded ? "bg-[#edf3ee] text-[#183f37]" : "text-[#dcebe1] hover:bg-[#315b50]"}`}
+                                          onClick={() => setReportsOpen((open) => !open)}
+                                          type="button"
+                                      >
+                                          Report
+                                          <span aria-hidden="true">
+                                              {reportsExpanded ? "⌃" : "⌄"}
+                                          </span>
+                                      </button>
+                                      {reportsExpanded && (
+                                          <div className="mt-2 space-y-2 lg:ml-3" id="reports-menu">
+                                              {[
+                                                  { key: "reports", label: "Laporan Tiket" },
+                                                  { key: "knowledge-search-report", label: "Laporan Pencarian" },
+                                              ].map((reportItem) => (
+                                                  <button
+                                                      aria-current={view === reportItem.key ? "page" : undefined}
+                                                      className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm font-semibold ${view === reportItem.key ? "bg-white text-[#183f37]" : "text-[#dcebe1] hover:bg-[#315b50]"} lg:w-full`}
+                                                      key={reportItem.key}
+                                                      onClick={() => {
+                                                          setDetailTicket(null);
+                                                          setView(reportItem.key);
+                                                          setReportsOpen(true);
+                                                          setMobileMenuOpen(false);
+                                                      }}
+                                                      type="button"
+                                                  >
+                                                      {reportItem.label}
+                                                  </button>
+                                              ))}
+                                          </div>
+                                      )}
+                                  </div>,
+                              ]
+                            : []),
                     ])}
                 </nav>
                 <div className="min-w-0 px-5 py-6 sm:px-10 lg:px-10 lg:py-10">
@@ -4393,6 +4486,8 @@ export default function ManagementPortal() {
                         <MasterKnowledge categories={categories} departments={knowledgeDepartments} />
                     ) : view === "reports" ? (
                         <Reports categories={categories} />
+                    ) : view === "knowledge-search-report" ? (
+                        <KnowledgeSearchReport />
                     ) : view === "departments" ? (
                         <Departments
                             departments={departments}

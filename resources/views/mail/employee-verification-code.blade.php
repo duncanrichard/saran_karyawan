@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Kode verifikasi Suara Karyawan</title>
+    <title>Kode verifikasi Swara Karyawan</title>
 </head>
 <body style="margin:0; padding:0; background-color:#f5f1e8; color:#111a31; font-family:Arial, Helvetica, sans-serif;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f5f1e8;">

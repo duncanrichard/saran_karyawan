@@ -32,6 +32,34 @@ class SuggestionController extends Controller
     {
         $data = $request->validate(['category_id' => ['nullable', 'uuid'], 'q' => ['nullable', 'string', 'max:120']]);
         $departmentId = $request->user()->department_id;
+        $searchTerms = collect(preg_split('/\s+/', trim((string) ($data['q'] ?? ''))))
+            ->filter()
+            ->unique()
+            ->values();
+        $searchOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+
+        if ($searchTerms->isNotEmpty()) {
+            $keyword = mb_strtolower($searchTerms->implode(' '));
+            $now = now();
+
+            DB::table('knowledge_search_keywords')->insertOrIgnore([
+                'id' => (string) Str::uuid7(),
+                'keyword' => $keyword,
+                'search_count' => 0,
+                'last_searched_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            DB::table('knowledge_search_keywords')
+                ->where('keyword', $keyword)
+                ->update([
+                    'search_count' => DB::raw('search_count + 1'),
+                    'last_searched_at' => $now,
+                    'updated_at' => $now,
+                ]);
+        }
+
         $articles = DB::table('knowledge_articles')
             ->where(function ($query) use ($departmentId): void {
                 $query->whereNotExists(function ($assignments): void {
@@ -50,7 +78,14 @@ class SuggestionController extends Controller
                 }
             })
             ->when($data['category_id'] ?? null, fn ($query, $categoryId) => $query->where('category_id', $categoryId))
-            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(fn ($nested) => $nested->where('title', 'like', "%{$term}%")->orWhere('question', 'like', "%{$term}%")->orWhere('answer', 'like', "%{$term}%")))
+            ->when($searchTerms->isNotEmpty(), function ($query) use ($searchTerms, $searchOperator): void {
+                $query->where(function ($nested) use ($searchTerms, $searchOperator): void {
+                    foreach ($searchTerms as $index => $term) {
+                        $method = $index === 0 ? 'where' : 'orWhere';
+                        $nested->{$method}('title', $searchOperator, "%{$term}%");
+                    }
+                });
+            })
             ->orderByDesc('created_at')->limit(10)->get(['id', 'title', 'question', 'answer']);
 
         $departmentsByArticle = DB::table('knowledge_article_departments as assignments')
@@ -164,7 +199,7 @@ class SuggestionController extends Controller
         }
 
         return response()->json([
-            'message' => 'Saran berhasil disimpan sebagai tiket.',
+            'message' => 'Suara berhasil disimpan sebagai tiket.',
             'suggestion' => $suggestion,
             'tracking_token' => $suggestion->tracking_token,
         ], 201);

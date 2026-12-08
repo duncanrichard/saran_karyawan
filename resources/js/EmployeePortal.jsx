@@ -2,6 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import Select from "react-select";
 import { sanitizeResponseHtml } from "./sanitizeResponseHtml";
 
+function formatDateTime(value) {
+    if (!value) return null;
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+
+    return new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+        timeZoneName: "short",
+    }).format(date);
+}
+
 function Icon({ name, className = "h-5 w-5" }) {
     const paths = {
         arrow: <path d="M5 12h13m-5-5 5 5-5 5" />,
@@ -46,14 +63,16 @@ function Icon({ name, className = "h-5 w-5" }) {
 function BackButton({ onClick }) {
     return (
         <button
-            aria-label="Kembali ke area layanan"
-            className="session-back-button inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-[#45645a] hover:bg-[#edf3ee] hover:text-[#183f37] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#c96740]"
+            aria-label="Kembali ke Swara Karyawan"
+            className="session-back-button group inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b7c9bf] bg-white px-3.5 py-2 text-sm font-semibold text-[#315b50] shadow-[0_1px_2px_rgba(24,63,55,0.08)] transition hover:border-[#315b50] hover:bg-[#edf3ee] hover:text-[#183f37] hover:shadow-[0_3px_8px_rgba(24,63,55,0.12)] active:translate-y-px focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#c96740]"
             onClick={onClick}
             type="button"
         >
-            <Icon name="back" className="h-4 w-4" />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#edf3ee] text-[#315b50] transition group-hover:bg-[#315b50] group-hover:text-white">
+                <Icon name="back" className="h-4 w-4" />
+            </span>
             <span className="sm:hidden">Kembali</span>
-            <span className="hidden sm:inline">Kembali ke area layanan</span>
+            <span className="hidden sm:inline">Kembali ke Swara Karyawan</span>
         </button>
     );
 }
@@ -74,7 +93,7 @@ function RichTextEditor({ onChange }) {
                 <button className="min-h-9 rounded-lg px-3 text-sm font-semibold text-[#315b50] hover:bg-[#dcebe1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#c96740]" onMouseDown={(event) => event.preventDefault()} onClick={() => applyFormat('insertUnorderedList')} type="button">• Daftar</button>
                 <button className="min-h-9 rounded-lg px-3 text-sm font-semibold text-[#315b50] hover:bg-[#dcebe1] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#c96740]" onMouseDown={(event) => event.preventDefault()} onClick={() => applyFormat('insertOrderedList')} type="button">1. Nomor</button>
             </div>
-            <div aria-label="Pertanyaan atau saran" aria-multiline="true" className="min-h-48 px-3 py-3 text-sm font-normal leading-6 text-[#49665d] outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-[#9baebd]" contentEditable data-placeholder="Jelaskan kondisi saat ini, usulan perbaikan, serta manfaat yang diharapkan." onInput={(event) => onChange(event.currentTarget.innerHTML)} ref={editor} role="textbox" suppressContentEditableWarning />
+            <div aria-label="Pertanyaan atau suara" aria-multiline="true" className="min-h-48 px-3 py-3 text-sm font-normal leading-6 text-[#49665d] outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-[#9baebd]" contentEditable data-placeholder="Jelaskan kondisi saat ini, usulan perbaikan, serta manfaat yang diharapkan." onInput={(event) => onChange(event.currentTarget.innerHTML)} ref={editor} role="textbox" suppressContentEditableWarning />
         </div>
     );
 }
@@ -193,7 +212,7 @@ function SuggestionSubmission({
                             TIKET BARU
                         </p>
                         <h1 className="mt-3 font-serif text-4xl font-bold tracking-tight sm:text-5xl">
-                            Sampaikan saran Anda
+                            Sampaikan Suara Anda
                         </h1>
                         <p className="mt-4 max-w-xl text-sm leading-7 text-[#cdd6e9]">
                             Tuliskan hal yang ingin diperbaiki. Tiket akan
@@ -221,11 +240,11 @@ function SuggestionSubmission({
             >
                 <fieldset>
                     <legend className="text-lg font-semibold text-[#183f37]">
-                        Detail saran
+                        Detail suara
                     </legend>
                     <p className="mt-1 text-sm leading-6 text-[#587068]">
                         Berikan konteks secukupnya agar tim dapat menilai dan
-                        menindaklanjuti saran Anda.
+                        menindaklanjuti suara Anda.
                     </p>
                     <div className="mt-7 grid gap-6">
                         <div aria-label="Pilihan layanan" className="grid grid-cols-2 gap-2 rounded-xl bg-[#edf3ee] p-1.5">
@@ -342,7 +361,7 @@ function SuggestionSubmission({
                                 <span className="text-[#b55234]">*</span>
                             </label>
                             <Select
-                                aria-label="Kategori saran"
+                                aria-label="Kategori suara"
                                 inputId="suggestion-category"
                                 instanceId="suggestion-category"
                                 isClearable
@@ -357,7 +376,7 @@ function SuggestionSubmission({
                                     })
                                 }
                                 options={categoryOptions}
-                                placeholder="Pilih atau cari kategori saran"
+                                placeholder="Pilih atau cari kategori suara"
                                 styles={categorySelectStyles}
                                 value={
                                     categoryOptions.find(
@@ -415,7 +434,7 @@ function SuggestionSubmission({
                         </p>
                         <p className="mt-1 text-sm leading-6 text-[#587068]">
                             Tambahkan PDF, Word, atau gambar hingga 5 MB bila
-                            membantu menjelaskan saran.
+                            membantu menjelaskan suara.
                         </p>
                         <input
                             accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
@@ -691,6 +710,11 @@ function TicketInbox({
                         <h2 className="mt-3 font-serif text-3xl font-bold leading-tight">
                             {ticket.title}
                         </h2>
+                        {formatDateTime(ticket.submitted_at) && (
+                            <p className="mt-2 text-xs text-[#6c8179]">
+                                Dikirim pada {formatDateTime(ticket.submitted_at)}
+                            </p>
+                        )}
                         <div className="mt-6 border-y border-[#e0e7e1] py-5">
                             <p className="text-sm">
                                 <span className="block text-xs text-[#6c8179]">
@@ -731,6 +755,11 @@ function TicketInbox({
                                                 {message.sender?.last_name ??
                                                     ""}
                                             </p>
+                                            {formatDateTime(message.created_at) && (
+                                                <p className="mt-1 text-xs text-[#6c8179]">
+                                                    Direspons pada {formatDateTime(message.created_at)}
+                                                </p>
+                                            )}
                                             <div
                                                 className="mt-2 text-sm leading-6 text-[#587068] [&_blockquote]:border-l-4 [&_blockquote]:border-[#aebfb6] [&_blockquote]:pl-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#d4ddd6] [&_td]:p-2 [&_th]:border [&_th]:border-[#d4ddd6] [&_th]:bg-[#edf3ee] [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6"
                                                 dangerouslySetInnerHTML={{
@@ -842,7 +871,7 @@ export default function EmployeePortal({ onUserUpdated, user }) {
         event.preventDefault();
         if (!form.category || !form.title.trim() || !form.details.trim()) {
             setMessage(
-                "Lengkapi kategori, judul, dan isi saran terlebih dahulu.",
+                "Lengkapi kategori, judul, dan isi suara terlebih dahulu.",
             );
             return;
         }
@@ -876,7 +905,7 @@ export default function EmployeePortal({ onUserUpdated, user }) {
                         .flat()
                         .join(" ") ||
                         data.message ||
-                        "Saran tidak dapat disimpan.",
+                        "Suara tidak dapat disimpan.",
                 );
 
             const ticket = data.suggestion;
@@ -995,17 +1024,17 @@ export default function EmployeePortal({ onUserUpdated, user }) {
                                     S
                                 </span>
                                 <span className="font-serif text-xl font-bold">
-                                    Suara Karyawan
+                                    Swara Karyawan
                                 </span>
                             </div>
                             <p className="mt-16 text-sm font-semibold tracking-[0.16em] text-[#b55234]">
-                                RUANG SARAN INTERNAL
+                                RUANG SUARA INTERNAL
                             </p>
                             <h1 className="mt-5 max-w-xl font-serif text-5xl font-bold leading-[0.96] tracking-tight sm:text-6xl">
                                 Satu tempat untuk menyampaikan perbaikan.
                             </h1>
                             <p className="mt-7 max-w-md text-base leading-8 text-[#587068]">
-                                Saran Anda masuk sebagai tiket agar HR dan PIC
+                                Suara Anda masuk sebagai tiket agar HR dan PIC
                                 dapat memberi respons serta tindak lanjut yang
                                 jelas.
                             </p>
@@ -1028,7 +1057,7 @@ export default function EmployeePortal({ onUserUpdated, user }) {
                                     <Icon name="plus" className="h-7 w-7" />
                                 </span>
                                 <p className="mt-8 font-serif text-3xl font-bold">
-                                    Kirim saran
+                                    Kirim suara
                                 </p>
                                 <p className="mt-3 max-w-sm text-sm leading-6 text-[#cfddd4]">
                                     Buat tiket untuk ide, kendala, atau usulan

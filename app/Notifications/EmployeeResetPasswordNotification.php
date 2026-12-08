@@ -24,7 +24,7 @@ class EmployeeResetPasswordNotification extends Notification
         $broker = (string) config('auth.defaults.passwords');
 
         return (new MailMessage)
-            ->subject('Atur ulang password Suara Karyawan')
+            ->subject('Atur ulang password Swara Karyawan')
             ->view('mail.employee-password-reset', [
                 'firstName' => $notifiable->first_name,
                 'resetUrl' => $url,

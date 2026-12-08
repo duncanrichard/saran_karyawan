@@ -35,6 +35,7 @@ Route::prefix('management')->name('management.')->group(function (): void {
         Route::post('/auth/logout', [ManagementAuthController::class, 'logout'])->name('auth.logout');
         Route::get('/dashboard', [ManagementController::class, 'dashboard'])->middleware('permission:ticket.view')->name('dashboard');
         Route::get('/reports', [ManagementController::class, 'reports'])->middleware('permission:ticket.view')->name('reports.index');
+        Route::get('/knowledge-searches', [ManagementController::class, 'knowledgeSearches'])->middleware('permission:ticket.view')->name('knowledge-searches.index');
         Route::get('/reports/export', [ManagementController::class, 'exportReports'])->middleware('permission:ticket.view')->name('reports.export');
         Route::get('/notifications', [ManagementController::class, 'notifications'])->middleware('permission:ticket.view')->name('notifications.index');
         Route::patch('/notifications/{notification}/read', [ManagementController::class, 'markNotificationRead'])->middleware('permission:ticket.view')->whereUuid('notification')->name('notifications.read');

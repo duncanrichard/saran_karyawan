@@ -10,7 +10,7 @@ class RoleSeeder extends Seeder
     public function run(): void
     {
         foreach ([
-            ['name' => 'employee', 'description' => 'Membuat saran dan melihat respons tiket miliknya.'],
+            ['name' => 'employee', 'description' => 'Membuat suara dan melihat respons tiket miliknya.'],
             ['name' => 'management', 'description' => 'Mengelola tiket, respons Management, kategori, dan Dashboard.'],
             ['name' => 'super_admin', 'description' => 'Mengelola seluruh akun, role, dan akses Management.'],
         ] as $role) {

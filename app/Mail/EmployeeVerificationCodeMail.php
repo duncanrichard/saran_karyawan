@@ -21,7 +21,7 @@ class EmployeeVerificationCodeMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Kode verifikasi Suara Karyawan',
+            subject: 'Kode verifikasi Swara Karyawan',
         );
     }
 

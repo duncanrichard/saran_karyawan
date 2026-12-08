@@ -33,6 +33,17 @@ class ManagementController extends Controller
         ]);
     }
 
+    public function knowledgeSearches(): JsonResponse
+    {
+        return response()->json([
+            'keywords' => DB::table('knowledge_search_keywords')
+                ->orderByDesc('search_count')
+                ->orderByDesc('last_searched_at')
+                ->limit(100)
+                ->get(['keyword', 'search_count', 'last_searched_at']),
+        ]);
+    }
+
     public function storeDepartment(Request $request): JsonResponse
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100', 'unique:departments,name'], 'code' => ['required', 'string', 'max:20', 'unique:departments,code']]);
