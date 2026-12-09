@@ -65,7 +65,12 @@ class SuggestionController extends Controller
                 $query->where(function ($nested) use ($searchTerms, $searchOperator): void {
                     foreach ($searchTerms as $index => $term) {
                         $method = $index === 0 ? 'where' : 'orWhere';
-                        $nested->{$method}('title', $searchOperator, "%{$term}%");
+                        $nested->{$method}(function ($article) use ($term, $searchOperator): void {
+                            $article
+                                ->where('title', $searchOperator, "%{$term}%")
+                                ->orWhere('question', $searchOperator, "%{$term}%")
+                                ->orWhere('answer', $searchOperator, "%{$term}%");
+                        });
                     }
                 });
             })
@@ -220,7 +225,9 @@ class SuggestionController extends Controller
 
         abort_unless($isTicketOwner || $isSuperAdmin || $handlesCategory, 403);
         $path = storage_path("app/private/{$attachment->location}");
-        if (! File::exists($path) && str_starts_with($attachment->location, 'uploads/stores/')) $path = public_path($attachment->location);
+        if (! File::exists($path) && str_starts_with($attachment->location, 'uploads/stores/')) {
+            $path = public_path($attachment->location);
+        }
         abort_unless(File::exists($path), 404);
 
         return response()->file($path, [

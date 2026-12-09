@@ -1031,7 +1031,7 @@ export default function EmployeePortal({ onUserUpdated, user }) {
                                 RUANG SUARA INTERNAL
                             </p>
                             <h1 className="mt-5 max-w-xl font-serif text-5xl font-bold leading-[0.96] tracking-tight sm:text-6xl">
-                                Satu tempat untuk menyampaikan perbaikan.
+                                Satu Tempat untuk Menyampaikan Suara
                             </h1>
                             <p className="mt-7 max-w-md text-base leading-8 text-[#587068]">
                                 Suara Anda masuk sebagai tiket agar HR dan PIC

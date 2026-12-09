@@ -13,7 +13,7 @@ class EmployeeKnowledgeSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_employee_can_find_tagged_knowledge_by_any_word_in_its_title(): void
+    public function test_employee_can_find_tagged_knowledge_by_any_word_in_its_title_question_or_answer(): void
     {
         $employee = User::factory()->create();
         $category = SuggestionCategory::query()->create(['name' => 'Fasilitas', 'is_active' => true]);
@@ -71,6 +71,18 @@ class EmployeeKnowledgeSearchTest extends TestCase
         $this->actingAs($employee)
             ->getJson('/suggestions/knowledge?q=BPJS')
             ->assertOk();
+
+        $this->actingAs($employee)
+            ->getJson('/suggestions/knowledge?q=melaporkan')
+            ->assertOk()
+            ->assertJsonCount(1, 'articles')
+            ->assertJsonPath('articles.0.id', $matchingArticleId);
+
+        $this->actingAs($employee)
+            ->getJson('/suggestions/knowledge?q=fasilitas')
+            ->assertOk()
+            ->assertJsonCount(1, 'articles')
+            ->assertJsonPath('articles.0.id', $matchingArticleId);
 
         $this->assertDatabaseHas('knowledge_search_keywords', [
             'keyword' => 'bpjs',

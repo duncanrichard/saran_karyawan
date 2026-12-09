@@ -106,7 +106,7 @@ export default function AuthPortal() {
     const resetToken = window.location.pathname.match(/^\/reset-password\/([^/]+)$/)?.[1] ?? '';
     const [mode, setMode] = useState(resetToken ? 'reset' : 'login');
     const [user, setUser] = useState(null);
-    const [error, setError] = useState('');
+    const [error, setError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') ?? '');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
     const [registration, setRegistration] = useState(initialRegistration);
@@ -301,8 +301,8 @@ export default function AuthPortal() {
                 
                 <button className="w-fit text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
                 <button className="min-h-12 rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Sign in'}</button>
+                <a className="flex min-h-12 items-center justify-center rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/management/login">Masuk sebagai Management</a>
             </form>
-            <a className="mt-6 block text-sm font-semibold text-[#f3c2aa] hover:text-white" href="/management/login">Masuk sebagai Management</a>
             <div className="mt-5 border-t border-[#344875] pt-5">
                 <p className="text-sm text-[#c9d1dd]">Belum memiliki akun?</p>
                 <button className="mt-2 text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setMode('register'); }} type="button">Daftar sebagai karyawan</button>

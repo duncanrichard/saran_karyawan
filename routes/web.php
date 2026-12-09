@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\EmployeeAuthController;
+use App\Http\Controllers\Auth\KeycloakAuthController;
 use App\Http\Controllers\ManagementAuthController;
 use App\Http\Controllers\ManagementController;
-use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\SuggestionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
+    Route::get('/keycloak/redirect', [KeycloakAuthController::class, 'redirect'])->middleware('guest')->name('keycloak.redirect');
+    Route::get('/keycloak/callback', [KeycloakAuthController::class, 'callback'])->middleware('guest')->name('keycloak.callback');
     Route::post('/register', [EmployeeAuthController::class, 'register'])->middleware('throttle:registration')->name('register');
     Route::post('/verify-email', [EmployeeAuthController::class, 'verifyEmail'])->middleware('throttle:email-verification')->name('verify-email');
     Route::post('/resend-verification-otp', [EmployeeAuthController::class, 'resendVerificationOtp'])->middleware('throttle:3,1')->name('resend-verification-otp');
