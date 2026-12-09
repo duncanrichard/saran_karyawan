@@ -4033,15 +4033,31 @@ export default function ManagementPortal() {
         if (!import.meta.env.VITE_REVERB_APP_KEY)
             return () => window.clearInterval(pollingId);
 
-        const scheme = import.meta.env.VITE_REVERB_SCHEME ?? "http";
+        const isLocalPage = ["localhost", "127.0.0.1"].includes(
+            window.location.hostname,
+        );
+        const configuredHost = import.meta.env.VITE_REVERB_HOST;
+        const useConfiguredEndpoint =
+            Boolean(configuredHost) &&
+            (isLocalPage ||
+                !["localhost", "127.0.0.1"].includes(configuredHost));
+        const scheme = useConfiguredEndpoint
+            ? (import.meta.env.VITE_REVERB_SCHEME ?? "http")
+            : window.location.protocol.replace(":", "");
+        const port = Number(
+            useConfiguredEndpoint
+                ? (import.meta.env.VITE_REVERB_PORT ?? (scheme === "https" ? 443 : 80))
+                : (scheme === "https" ? 443 : 80),
+        );
         const echo = new Echo({
             broadcaster: "reverb",
             key: import.meta.env.VITE_REVERB_APP_KEY,
             Pusher,
-            wsHost:
-                import.meta.env.VITE_REVERB_HOST ?? window.location.hostname,
-            wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 80),
-            wssPort: Number(import.meta.env.VITE_REVERB_PORT ?? 443),
+            wsHost: useConfiguredEndpoint
+                ? configuredHost
+                : window.location.hostname,
+            wsPort: port,
+            wssPort: port,
             forceTLS: scheme === "https",
             enabledTransports: ["ws", "wss"],
         });
@@ -4225,10 +4241,7 @@ export default function ManagementPortal() {
     if (!user)
         return (
             <Login
-                onLogin={(account) => {
-                    setUser(account);
-                    load(account);
-                }}
+                onLogin={() => window.location.replace("/management")}
             />
         );
 
