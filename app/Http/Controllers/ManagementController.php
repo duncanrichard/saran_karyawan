@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\EmployeeTicketUpdated;
 use App\Models\Suggestion;
 use App\Models\SuggestionMessage;
 use App\Models\Department;
@@ -466,6 +467,7 @@ class ManagementController extends Controller
             return $message;
         });
         $this->notifyOwner($suggestion, 'Respons baru', 'Management telah memberikan respons pada tiket Anda.');
+        $this->broadcastTicketUpdate($suggestion);
 
         return response()->json([
             'message' => $message->load(['sender:id,first_name,last_name,role', 'departments:id,name,code']),
@@ -488,6 +490,7 @@ class ManagementController extends Controller
                 ->where('suggestion_message_id', $message->id)
                 ->update(['answer' => $data['body'], 'updated_at' => now()]);
         });
+        $this->broadcastTicketUpdate($suggestion);
 
         return response()->json([
             'message' => $message->fresh()->load(['sender:id,first_name,last_name,role', 'departments:id,name,code']),
@@ -503,6 +506,7 @@ class ManagementController extends Controller
             DB::table('knowledge_articles')->where('suggestion_message_id', $message->id)->delete();
             $message->delete();
         });
+        $this->broadcastTicketUpdate($suggestion);
 
         return response()->json(['message' => 'Respons berhasil dihapus.']);
     }
@@ -519,6 +523,7 @@ class ManagementController extends Controller
             if (! empty($data['assignee_id'])) DB::table('suggestion_assignments')->updateOrInsert(['suggestion_id' => $suggestion->id, 'assignee_id' => $data['assignee_id']], ['id' => (string) Str::uuid7(), 'assigned_by' => $request->user()->id, 'assigned_at' => now(), 'is_active' => true, 'updated_at' => now(), 'created_at' => now()]);
         });
         $this->notifyOwner($suggestion, 'Status tiket diperbarui', "Status tiket menjadi {$data['status']}.");
+        $this->broadcastTicketUpdate($suggestion);
         return response()->json(['suggestion' => $suggestion->fresh()]);
     }
 
@@ -537,6 +542,11 @@ class ManagementController extends Controller
     private function notifyOwner(Suggestion $suggestion, string $title, string $body): void
     {
         if ($suggestion->created_by) DB::table('notifications')->insert(['id' => (string) Str::uuid7(), 'user_id' => $suggestion->created_by, 'suggestion_id' => $suggestion->id, 'type' => 'ticket', 'title' => $title, 'body' => $body, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function broadcastTicketUpdate(Suggestion $suggestion): void
+    {
+        if ($suggestion->created_by) event(new EmployeeTicketUpdated($suggestion->created_by));
     }
 
     private function ensureSuggestionAccess(Request $request, Suggestion $suggestion): void

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Echo from "laravel-echo";
+import Pusher from "pusher-js";
 import Select from "react-select";
 import { sanitizeResponseHtml } from "./sanitizeResponseHtml";
 
@@ -832,6 +834,22 @@ export default function EmployeePortal({ onUserUpdated, user }) {
     const fileInput = useRef(null);
     const submissionId = useRef(null);
 
+    const refreshTickets = useCallback(async () => {
+        const response = await fetch("/suggestions", {
+            credentials: "same-origin",
+            headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+
+        const items = (await response.json()).suggestions ?? [];
+        setTickets(items);
+        setSelectedTicket((current) =>
+            items.some((ticket) => ticket.id === current)
+                ? current
+                : (items[0]?.id ?? null),
+        );
+    }, []);
+
     const moveTo = (nextPage) => {
         setPage(
             nextPage === "new"
@@ -850,22 +868,56 @@ export default function EmployeePortal({ onUserUpdated, user }) {
     useEffect(() => {
         const headers = { Accept: "application/json" };
 
-        Promise.all([
-            fetch("/suggestions/categories", {
-                credentials: "same-origin",
-                headers,
-            }),
-            fetch("/suggestions", { credentials: "same-origin", headers }),
-        ]).then(async ([categoryResponse, ticketResponse]) => {
+        fetch("/suggestions/categories", {
+            credentials: "same-origin",
+            headers,
+        }).then(async (categoryResponse) => {
             if (categoryResponse.ok)
                 setCategories((await categoryResponse.json()).categories ?? []);
-            if (ticketResponse.ok) {
-                const items = (await ticketResponse.json()).suggestions ?? [];
-                setTickets(items);
-                setSelectedTicket(items[0]?.id ?? null);
-            }
         });
-    }, []);
+        refreshTickets();
+    }, [refreshTickets]);
+
+    useEffect(() => {
+        if (!import.meta.env.VITE_REVERB_APP_KEY) return undefined;
+
+        const isLocalPage = ["localhost", "127.0.0.1"].includes(
+            window.location.hostname,
+        );
+        const configuredHost = import.meta.env.VITE_REVERB_HOST;
+        const useConfiguredEndpoint =
+            Boolean(configuredHost) &&
+            (isLocalPage ||
+                !["localhost", "127.0.0.1"].includes(configuredHost));
+        const scheme = useConfiguredEndpoint
+            ? (import.meta.env.VITE_REVERB_SCHEME ?? "http")
+            : window.location.protocol.replace(":", "");
+        const port = Number(
+            useConfiguredEndpoint
+                ? (import.meta.env.VITE_REVERB_PORT ?? (scheme === "https" ? 443 : 80))
+                : (scheme === "https" ? 443 : 80),
+        );
+        const echo = new Echo({
+            broadcaster: "reverb",
+            key: import.meta.env.VITE_REVERB_APP_KEY,
+            Pusher,
+            wsHost: useConfiguredEndpoint
+                ? configuredHost
+                : window.location.hostname,
+            wsPort: port,
+            wssPort: port,
+            forceTLS: scheme === "https",
+            enabledTransports: ["ws", "wss"],
+        });
+        const channel = echo
+            .private(`App.Models.User.${user.id}`)
+            .listen(".ticket.updated", refreshTickets);
+
+        return () => {
+            channel.stopListening(".ticket.updated");
+            echo.disconnect();
+        };
+    }, [refreshTickets, user.id]);
 
     const submitTicket = async (event) => {
         event.preventDefault();
