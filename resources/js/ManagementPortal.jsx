@@ -304,6 +304,12 @@ function Login({ onLogin }) {
                         </button>
                     </form>
                     <a
+                        className="mt-4 flex min-h-12 items-center justify-center rounded-xl border border-[#f3c2aa] px-5 text-sm font-bold text-[#f3c2aa] hover:bg-[#182442] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3c2aa]"
+                        href="/auth/keycloak/redirect?portal=management"
+                    >
+                        Masuk dengan Satu DSI
+                    </a>
+                    <a
                         className="mt-4 flex min-h-12 items-center justify-center rounded-xl border border-[#526b9f] px-5 text-sm font-bold text-[#f7f7f2] hover:bg-[#182442]"
                         href="/"
                     >

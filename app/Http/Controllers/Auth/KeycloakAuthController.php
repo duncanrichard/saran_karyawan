@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,9 +21,11 @@ class KeycloakAuthController extends Controller
         $state = Str::random(64);
         $codeVerifier = Str::random(96);
         $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');
+        $portal = $request->query('portal') === 'management' ? 'management' : 'employee';
         $request->session()->put([
             'keycloak_oauth_state' => $state,
             'keycloak_oauth_code_verifier' => $codeVerifier,
+            'keycloak_oauth_portal' => $portal,
         ]);
 
         return redirect()->away($this->endpoint($config, 'auth').'?'.http_build_query([
@@ -30,6 +33,7 @@ class KeycloakAuthController extends Controller
             'redirect_uri' => $config['redirect_uri'],
             'response_type' => 'code',
             'scope' => 'openid profile email',
+            'prompt' => 'login',
             'state' => $state,
             'code_challenge' => $codeChallenge,
             'code_challenge_method' => 'S256',
@@ -41,19 +45,20 @@ class KeycloakAuthController extends Controller
         $stateFromRequest = (string) $request->query('state', '');
         $state = (string) $request->session()->pull('keycloak_oauth_state', '');
         $codeVerifier = (string) $request->session()->pull('keycloak_oauth_code_verifier', '');
+        $portal = (string) $request->session()->pull('keycloak_oauth_portal', 'employee');
 
         if ($state === '' || $stateFromRequest === '' || ! hash_equals($state, $stateFromRequest)) {
-            return $this->failed('Permintaan login Keycloak tidak valid. Silakan coba lagi.');
+            return $this->failed($portal, 'Permintaan login Keycloak tidak valid. Silakan coba lagi.');
         }
 
         if ($request->query->has('error')) {
-            return $this->failed('Login Keycloak dibatalkan atau ditolak. Silakan coba lagi.');
+            return $this->failed($portal, 'Login Keycloak dibatalkan atau ditolak. Silakan coba lagi.');
         }
 
         $code = (string) $request->query('code', '');
 
         if ($code === '' || $codeVerifier === '') {
-            return $this->failed('Respons login Keycloak tidak lengkap. Silakan coba lagi.');
+            return $this->failed($portal, 'Respons login Keycloak tidak lengkap. Silakan coba lagi.');
         }
 
         $config = $this->config();
@@ -78,30 +83,53 @@ class KeycloakAuthController extends Controller
         } catch (\Throwable $exception) {
             Log::warning('Login Keycloak gagal.', ['exception' => $exception->getMessage()]);
 
-            return $this->failed('Login Keycloak belum dapat diproses. Periksa konfigurasi client dan coba lagi.');
+            return $this->failed($portal, 'Login Keycloak belum dapat diproses. Periksa konfigurasi client dan coba lagi.');
         }
 
+        $subject = trim((string) ($profile['sub'] ?? ''));
         $email = mb_strtolower(trim((string) ($profile['email'] ?? '')));
 
-        if ($email === '') {
-            return $this->failed('Akun Keycloak tidak memiliki email.');
+        if ($subject === '' || $email === '') {
+            return $this->failed($portal, 'Akun Keycloak tidak memiliki identitas atau email.');
         }
 
-        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        $user = User::query()->where('keycloak_subject', $subject)->first();
 
         if (! $user) {
-            return $this->failed('Email Keycloak belum terdaftar pada aplikasi.');
+            $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+
+            if ($user) {
+                $user->forceFill(['keycloak_subject' => $subject])->save();
+            } else {
+                $user = $this->createEmployeeFromKeycloak($profile, $email, $subject);
+            }
         }
 
         if (! $user->is_active || ! $user->email_verified_at) {
-            return $this->failed('Akun aplikasi tidak aktif atau email belum diverifikasi.');
+            return $this->failed($portal, 'Akun aplikasi tidak aktif atau email belum diverifikasi.');
+        }
+
+        $hasPortalAccess = $portal === 'management'
+            ? $user->hasAnyRole(['management', 'super_admin'])
+            : $user->hasRole('employee');
+
+        if (! $hasPortalAccess) {
+            $message = $portal === 'management'
+                ? 'Akun Keycloak ini tidak memiliki akses Management.'
+                : 'Akun Keycloak ini tidak memiliki akses Karyawan.';
+
+            return $this->failed($portal, $message);
         }
 
         Auth::login($user, false);
         $request->session()->regenerate();
         ActivityLog::recordLogin($user, $request);
 
-        return redirect($user->hasAnyRole(['management', 'super_admin']) ? '/management' : '/');
+        if (! $user->local_password_set_at) {
+            return redirect('/set-password?'.http_build_query(['portal' => $portal]));
+        }
+
+        return redirect($portal === 'management' ? '/management' : '/');
     }
 
     /** @return array{base_url: string, realm: string, client_id: string, client_secret: string, redirect_uri: string} */
@@ -121,8 +149,49 @@ class KeycloakAuthController extends Controller
         return "{$config['base_url']}/realms/{$config['realm']}/protocol/openid-connect/{$name}";
     }
 
-    private function failed(string $message): RedirectResponse
+    private function createEmployeeFromKeycloak(array $profile, string $email, string $subject): User
     {
-        return redirect('/?'.http_build_query(['sso_error' => $message]));
+        Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
+
+        $firstName = trim((string) ($profile['given_name'] ?? $profile['name'] ?? 'Karyawan'));
+        $lastName = trim((string) ($profile['family_name'] ?? '-'));
+        $usernameSeed = (string) ($profile['preferred_username'] ?? str($email)->before('@'));
+
+        $user = User::create([
+            'first_name' => mb_substr($firstName !== '' ? $firstName : 'Karyawan', 0, 100),
+            'last_name' => mb_substr($lastName !== '' ? $lastName : '-', 0, 100),
+            'username' => $this->uniqueUsername($usernameSeed),
+            'email' => $email,
+            'password' => null,
+            'role' => 'employee',
+            'is_active' => true,
+            'keycloak_subject' => $subject,
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $user->assignRole('employee');
+
+        return $user;
+    }
+
+    private function uniqueUsername(string $seed): string
+    {
+        $base = Str::limit(Str::slug($seed), 54, '');
+        $base = $base !== '' ? $base : 'karyawan';
+        $candidate = $base;
+        $suffix = 2;
+
+        while (User::query()->where('username', $candidate)->exists()) {
+            $candidate = Str::limit($base, 60 - strlen((string) $suffix) - 1, '').'-'.$suffix;
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    private function failed(string $portal, string $message): RedirectResponse
+    {
+        $path = $portal === 'management' ? '/management/login' : '/';
+
+        return redirect($path.'?'.http_build_query(['sso_error' => $message]));
     }
 }

@@ -104,7 +104,9 @@ function PasswordRequirements({ password }) {
 
 export default function AuthPortal() {
     const resetToken = window.location.pathname.match(/^\/reset-password\/([^/]+)$/)?.[1] ?? '';
-    const [mode, setMode] = useState(resetToken ? 'reset' : 'login');
+    const ssoPortal = new URLSearchParams(window.location.search).get('portal');
+    const localPasswordRedirect = ssoPortal === 'management' ? '/management' : '/';
+    const [mode, setMode] = useState(window.location.pathname === '/set-password' ? 'set-local-password' : (resetToken ? 'reset' : 'login'));
     const [user, setUser] = useState(null);
     const [error, setError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') ?? '');
     const [success, setSuccess] = useState('');
@@ -114,13 +116,14 @@ export default function AuthPortal() {
     const [verification, setVerification] = useState({ email: '', code: '' });
     const [forgotPassword, setForgotPassword] = useState({ email: '' });
     const [resetPassword, setResetPassword] = useState({ email: new URLSearchParams(window.location.search).get('email') ?? '', password: '', password_confirmation: '', token: decodeURIComponent(resetToken) });
-    const [passwordVisibility, setPasswordVisibility] = useState({ login: false, registration: false, confirmation: false, reset: false, resetConfirmation: false });
+    const [localPassword, setLocalPassword] = useState({ password: '', password_confirmation: '' });
+    const [passwordVisibility, setPasswordVisibility] = useState({ login: false, registration: false, confirmation: false, reset: false, resetConfirmation: false, local: false, localConfirmation: false });
 
     useEffect(() => {
         fetch('/auth/user', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then((response) => (response.ok ? response.json() : null))
             .then((data) => {
-                if (['management', 'super_admin'].includes(data?.user?.role)) {
+                if (mode !== 'set-local-password' && ['management', 'super_admin'].includes(data?.user?.role)) {
                     window.location.replace('/management');
                     return;
                 }
@@ -182,6 +185,26 @@ export default function AuthPortal() {
             return true;
         });
     };
+
+    if (mode === 'set-local-password') {
+        return (
+            <AuthLayout title="Lengkapi keamanan akun" subtitle="Password ini hanya digunakan jika Anda memilih login langsung ke Swara Karyawan tanpa SSO. Password Keycloak Anda tidak disimpan atau diubah di aplikasi ini.">
+                <p className="text-xs font-bold tracking-[0.14em] text-[#ffe200]">PASSWORD SISTEM</p>
+                <h2 className="mt-3 font-serif text-3xl font-bold">Buat password login langsung</h2>
+                <p className="mt-2 text-sm leading-6 text-[#c9d1dd]">Password ini hanya untuk login langsung tanpa Satu DSI. Lewati jika tidak diperlukan, kami akan menanyakannya lagi saat login Satu DSI berikutnya.</p>
+                <ErrorMessage error={error} />
+                <form className="mt-6 grid gap-5" onSubmit={(event) => { event.preventDefault(); submit('/auth/local-password', localPassword, () => window.location.assign(localPasswordRedirect)); }}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <PasswordField autoComplete="new-password" label="Password baru" onChange={(event) => setLocalPassword({ ...localPassword, password: event.target.value })} onToggle={() => togglePasswordVisibility('local')} value={localPassword.password} visible={passwordVisibility.local} />
+                        <PasswordField autoComplete="new-password" label="Konfirmasi password baru" onChange={(event) => setLocalPassword({ ...localPassword, password_confirmation: event.target.value })} onToggle={() => togglePasswordVisibility('localConfirmation')} value={localPassword.password_confirmation} visible={passwordVisibility.localConfirmation} />
+                    </div>
+                    <PasswordRequirements password={localPassword.password} />
+                    <button className="min-h-12 cursor-pointer rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Menyimpan password...' : 'Simpan password sistem'}</button>
+                    <button className="min-h-11 cursor-pointer text-sm font-semibold text-[#ffe200] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} onClick={() => window.location.assign(localPasswordRedirect)} type="button">Lewati untuk sekarang</button>
+                </form>
+            </AuthLayout>
+        );
+    }
 
     if (user) {
         return (
@@ -301,12 +324,9 @@ export default function AuthPortal() {
                 
                 <button className="w-fit text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
                 <button className="min-h-12 rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Sign in'}</button>
+                <a className="flex min-h-12 items-center justify-center rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/auth/keycloak/redirect?portal=employee">Masuk dengan Satu DSI</a>
                 <a className="flex min-h-12 items-center justify-center rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/management/login">Masuk sebagai Management</a>
             </form>
-            <div className="mt-5 border-t border-[#344875] pt-5">
-                <p className="text-sm text-[#c9d1dd]">Belum memiliki akun?</p>
-                <button className="mt-2 text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setMode('register'); }} type="button">Daftar sebagai karyawan</button>
-            </div>
         </AuthLayout>
     );
 }

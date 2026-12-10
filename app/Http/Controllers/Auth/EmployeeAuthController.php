@@ -10,8 +10,8 @@ use App\Http\Requests\ResetEmployeePasswordRequest;
 use App\Http\Requests\VerifyEmailOtpRequest;
 use App\Mail\EmployeeVerificationCodeMail;
 use App\Models\ActivityLog;
-use App\Models\User;
 use App\Models\Role;
+use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeAuthController extends Controller
@@ -32,6 +33,7 @@ class EmployeeAuthController extends Controller
 
         $user = DB::transaction(function () use ($code, $data): User {
             $user = User::create($data);
+            $user->forceFill(['local_password_set_at' => now()])->save();
             Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
             $user->syncRoles(['employee']);
 
@@ -153,6 +155,7 @@ class EmployeeAuthController extends Controller
             $user->forceFill([
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
+                'local_password_set_at' => now(),
             ])->save();
 
             event(new PasswordReset($user));
@@ -174,7 +177,7 @@ class EmployeeAuthController extends Controller
         $data = $request->validated();
         $user = User::query()->where('username', $data['username'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
+        if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages([
                 'username' => 'Username atau password tidak sesuai.',
             ]);
@@ -209,6 +212,32 @@ class EmployeeAuthController extends Controller
             'user' => $user->only(['id', 'first_name', 'last_name', 'username', 'email', 'role']),
             'redirect_to' => null,
         ]);
+    }
+
+    public function setLocalPassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        abort_unless($user->keycloak_subject && ! $user->local_password_set_at, 403);
+
+        $data = $request->validate([
+            'password' => [
+                'required',
+                'string',
+                'confirmed',
+                PasswordRule::min(12)->mixedCase()->numbers()->symbols(),
+            ],
+        ], [
+            'password.confirmed' => 'Konfirmasi password harus sama dengan password.',
+        ]);
+
+        $user->forceFill([
+            'password' => Hash::make($data['password']),
+            'remember_token' => Str::random(60),
+            'local_password_set_at' => now(),
+        ])->save();
+
+        return response()->json(['message' => 'Password sistem berhasil dibuat.']);
     }
 
     public function logout(): JsonResponse

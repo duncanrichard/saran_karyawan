@@ -13,7 +13,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['first_name', 'last_name', 'username', 'email', 'password', 'role', 'is_active'])]
+#[Fillable(['first_name', 'last_name', 'username', 'email', 'password', 'role', 'is_active', 'keycloak_subject'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -29,6 +29,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'local_password_set_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -42,5 +43,4 @@ class User extends Authenticatable
     {
         $this->notify(new EmployeeResetPasswordNotification($token));
     }
-
 }

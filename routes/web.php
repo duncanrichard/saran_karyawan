@@ -17,6 +17,7 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/forgot-password', [EmployeeAuthController::class, 'forgotPassword'])->middleware('throttle:password-reset')->name('forgot-password');
     Route::post('/reset-password', [EmployeeAuthController::class, 'resetPassword'])->name('reset-password');
     Route::post('/login', [EmployeeAuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+    Route::post('/local-password', [EmployeeAuthController::class, 'setLocalPassword'])->middleware('auth')->name('local-password');
     Route::post('/logout', [EmployeeAuthController::class, 'logout'])->middleware('auth')->name('logout');
     Route::get('/user', [EmployeeAuthController::class, 'user'])->middleware('auth')->name('user');
     Route::patch('/profile', [EmployeeAuthController::class, 'updateProfile'])->middleware(['auth', 'role:employee'])->name('profile.update');
@@ -91,3 +92,7 @@ Route::get('/management/login', function () {
 Route::get('/reset-password/{token}', function () {
     return view('welcome');
 })->middleware('guest')->name('password.reset');
+
+Route::get('/set-password', function () {
+    return view('welcome');
+})->middleware('auth')->name('password.create');
