@@ -249,7 +249,7 @@ function Login({ onLogin }) {
                             onClick={() => setShowLocalLogin((visible) => !visible)}
                             type="button"
                         >
-                            {showLocalLogin ? "Tutup login langsung" : "Gunakan login langsung"}
+                            {showLocalLogin ? "Tutup login langsung" : "Masuk dengan Akun Sistem"}
                         </button>
                         {showLocalLogin && <form className="grid gap-5 border-t border-[#344875] pt-5" onSubmit={submit}>
                             <p className="text-sm font-semibold text-[#c9d1dd]">Login dengan username dan password sistem</p>
