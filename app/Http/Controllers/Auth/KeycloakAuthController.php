@@ -88,21 +88,33 @@ class KeycloakAuthController extends Controller
 
         $subject = trim((string) ($profile['sub'] ?? ''));
         $email = mb_strtolower(trim((string) ($profile['email'] ?? '')));
+        $username = trim((string) ($profile['preferred_username'] ?? ''));
 
-        if ($subject === '' || $email === '') {
-            return $this->failed($portal, 'Akun Keycloak tidak memiliki identitas atau email.');
+        if ($subject === '' || $email === '' || $username === '') {
+            return $this->failed($portal, 'Akun Satu DSI tidak memiliki identitas, email, atau username.');
         }
 
         $user = User::query()->where('keycloak_subject', $subject)->first();
 
         if (! $user) {
             $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        }
 
-            if ($user) {
-                $user->forceFill(['keycloak_subject' => $subject])->save();
-            } else {
-                $user = $this->createEmployeeFromKeycloak($profile, $email, $subject);
+        if ($user && $this->usernameIsUsedByAnotherAccount($username, $user)) {
+            return $this->failed($portal, 'Username Satu DSI sudah digunakan oleh akun aplikasi lain. Hubungi administrator.');
+        }
+
+        if ($user) {
+            $user->forceFill([
+                'keycloak_subject' => $subject,
+                'username' => $username,
+            ])->save();
+        } else {
+            if (User::query()->where('username', $username)->exists()) {
+                return $this->failed($portal, 'Username Satu DSI sudah digunakan oleh akun aplikasi lain. Hubungi administrator.');
             }
+
+            $user = $this->createEmployeeFromKeycloak($profile, $email, $username, $subject);
         }
 
         if (! $user->is_active || ! $user->email_verified_at) {
@@ -149,18 +161,17 @@ class KeycloakAuthController extends Controller
         return "{$config['base_url']}/realms/{$config['realm']}/protocol/openid-connect/{$name}";
     }
 
-    private function createEmployeeFromKeycloak(array $profile, string $email, string $subject): User
+    private function createEmployeeFromKeycloak(array $profile, string $email, string $username, string $subject): User
     {
         Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
 
         $firstName = trim((string) ($profile['given_name'] ?? $profile['name'] ?? 'Karyawan'));
         $lastName = trim((string) ($profile['family_name'] ?? '-'));
-        $usernameSeed = (string) ($profile['preferred_username'] ?? str($email)->before('@'));
 
         $user = User::create([
             'first_name' => mb_substr($firstName !== '' ? $firstName : 'Karyawan', 0, 100),
             'last_name' => mb_substr($lastName !== '' ? $lastName : '-', 0, 100),
-            'username' => $this->uniqueUsername($usernameSeed),
+            'username' => $username,
             'email' => $email,
             'password' => null,
             'role' => 'employee',
@@ -173,19 +184,12 @@ class KeycloakAuthController extends Controller
         return $user;
     }
 
-    private function uniqueUsername(string $seed): string
+    private function usernameIsUsedByAnotherAccount(string $username, User $user): bool
     {
-        $base = Str::limit(Str::slug($seed), 54, '');
-        $base = $base !== '' ? $base : 'karyawan';
-        $candidate = $base;
-        $suffix = 2;
-
-        while (User::query()->where('username', $candidate)->exists()) {
-            $candidate = Str::limit($base, 60 - strlen((string) $suffix) - 1, '').'-'.$suffix;
-            $suffix++;
-        }
-
-        return $candidate;
+        return User::query()
+            ->where('username', $username)
+            ->whereKeyNot($user->getKey())
+            ->exists();
     }
 
     private function failed(string $portal, string $message): RedirectResponse

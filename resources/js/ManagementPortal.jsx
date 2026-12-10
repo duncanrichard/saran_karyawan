@@ -172,6 +172,7 @@ function Login({ onLogin }) {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [showLocalLogin, setShowLocalLogin] = useState(false);
     const [cooldown, setCooldown] = useState(0);
 
     useEffect(() => {
@@ -192,14 +193,12 @@ function Login({ onLogin }) {
         setError("");
         try {
             const activity = await collectLoginActivity();
-            onLogin(
-                (
-                    await jsonRequest("/management/auth/login", {
-                        method: "POST",
-                        body: JSON.stringify({ ...credentials, activity }),
-                    })
-                ).user,
-            );
+            const result = await jsonRequest("/management/auth/login", {
+                method: "POST",
+                body: JSON.stringify({ ...credentials, activity }),
+            });
+
+            onLogin(result.user);
         } catch (exception) {
             if (exception.status === 429) {
                 setCooldown(Math.max(1, exception.retryAfter || 30));
@@ -234,18 +233,32 @@ function Login({ onLogin }) {
                         Masuk
                     </h2>
                     <p className="mt-2 text-sm leading-6 text-[#c9d1dd]">
-                        Akun dibuat oleh Super Admin. Tidak tersedia pendaftaran
-                        mandiri.
+                        Gunakan akun Satu DSI untuk masuk. Login langsung tersedia
+                        untuk akun yang sudah memiliki password sistem.
                     </p>
-                    <div className="mt-6">
-                        <Notice>
-                            {cooldown > 0
-                                ? `Terlalu banyak percobaan. Silakan tunggu ${cooldown} detik sebelum mencoba lagi.`
-                                : error}
-                        </Notice>
-                    </div>
-                    <form className="mt-6 grid gap-5" onSubmit={submit}>
-                        <label className="grid gap-2 text-sm font-semibold">
+                    <div className="mt-6 grid gap-4">
+                        {!showLocalLogin && <a
+                            className="flex min-h-12 items-center justify-center rounded-xl bg-[#f3c2aa] px-5 text-sm font-bold text-[#1e2534] hover:bg-[#ffe1d2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3c2aa]"
+                            href="/auth/keycloak/redirect?portal=management"
+                        >
+                            Masuk dengan Satu DSI
+                        </a>}
+                        <button
+                            aria-expanded={showLocalLogin}
+                            className="min-h-12 cursor-pointer rounded-xl border border-[#f3c2aa] px-5 text-sm font-bold text-[#f3c2aa] hover:bg-[#182442] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3c2aa]"
+                            onClick={() => setShowLocalLogin((visible) => !visible)}
+                            type="button"
+                        >
+                            {showLocalLogin ? "Tutup login langsung" : "Gunakan login langsung"}
+                        </button>
+                        {showLocalLogin && <form className="grid gap-5 border-t border-[#344875] pt-5" onSubmit={submit}>
+                            <p className="text-sm font-semibold text-[#c9d1dd]">Login dengan username dan password sistem</p>
+                            <Notice>
+                                {cooldown > 0
+                                    ? `Terlalu banyak percobaan. Silakan tunggu ${cooldown} detik sebelum mencoba lagi.`
+                                    : error}
+                            </Notice>
+                            <label className="grid gap-2 text-sm font-semibold">
                             Username
                             <input
                                 autoComplete="username"
@@ -302,19 +315,14 @@ function Login({ onLogin }) {
                                 ? "Memeriksa akun..."
                                 : "Masuk ke Management"}
                         </button>
-                    </form>
+                    </form>}
                     <a
-                        className="mt-4 flex min-h-12 items-center justify-center rounded-xl border border-[#f3c2aa] px-5 text-sm font-bold text-[#f3c2aa] hover:bg-[#182442] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3c2aa]"
-                        href="/auth/keycloak/redirect?portal=management"
-                    >
-                        Masuk dengan Satu DSI
-                    </a>
-                    <a
-                        className="mt-4 flex min-h-12 items-center justify-center rounded-xl border border-[#526b9f] px-5 text-sm font-bold text-[#f7f7f2] hover:bg-[#182442]"
+                        className="flex min-h-12 items-center justify-center rounded-xl border border-[#526b9f] px-5 text-sm font-bold text-[#f7f7f2] hover:bg-[#182442] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3c2aa]"
                         href="/"
                     >
                         Masuk sebagai Employee
                     </a>
+                    </div>
                 </section>
             </div>
         </main>

@@ -34,7 +34,7 @@ class KeycloakAuthenticationTest extends TestCase
         $user->assignRole('employee');
         Http::fake([
             'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token' => Http::response(['access_token' => 'token'], 200),
-            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'employee-subject', 'email' => $user->email], 200),
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'employee-subject', 'email' => $user->email, 'preferred_username' => 'employee.sso'], 200),
         ]);
 
         $redirect = $this->get('/auth/keycloak/redirect');
@@ -49,6 +49,7 @@ class KeycloakAuthenticationTest extends TestCase
             ->assertRedirect('/');
 
         $this->assertAuthenticatedAs($user);
+        $this->assertSame('employee.sso', $user->fresh()->username);
         Http::assertSent(fn (ClientRequest $request) => $request->url() === 'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token'
             && filled($request['code_verifier'] ?? null));
     }
@@ -57,7 +58,7 @@ class KeycloakAuthenticationTest extends TestCase
     {
         Http::fake([
             'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token' => Http::response(['access_token' => 'token'], 200),
-            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'unknown-subject', 'email' => 'unknown@perusahaan.test'], 200),
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'unknown-subject', 'email' => 'unknown@perusahaan.test', 'preferred_username' => 'unknown.sso'], 200),
         ]);
 
         $this->get('/auth/keycloak/redirect?portal=management');
@@ -89,7 +90,7 @@ class KeycloakAuthenticationTest extends TestCase
 
         Http::fake([
             'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token' => Http::response(['access_token' => 'token'], 200),
-            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'manager-subject', 'email' => $user->email], 200),
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'manager-subject', 'email' => $user->email, 'preferred_username' => 'manager.sso'], 200),
         ]);
 
         $this->get('/auth/keycloak/redirect?portal=management');
@@ -113,7 +114,7 @@ class KeycloakAuthenticationTest extends TestCase
 
         Http::fake([
             'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token' => Http::response(['access_token' => 'token'], 200),
-            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'manager-without-password-subject', 'email' => $user->email], 200),
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'manager-without-password-subject', 'email' => $user->email, 'preferred_username' => 'manager.passwordless.sso'], 200),
         ]);
 
         $this->get('/auth/keycloak/redirect?portal=management');
@@ -125,6 +126,28 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_keycloak_login_is_rejected_when_the_sso_username_belongs_to_another_account(): void
+    {
+        Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
+        $user = User::factory()->create(['email' => 'employee@perusahaan.test']);
+        $user->assignRole('employee');
+        User::factory()->create(['username' => 'used.sso.username']);
+
+        Http::fake([
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/token' => Http::response(['access_token' => 'token'], 200),
+            'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response(['sub' => 'employee-subject', 'email' => $user->email, 'preferred_username' => 'used.sso.username'], 200),
+        ]);
+
+        $this->get('/auth/keycloak/redirect');
+        $state = $this->app['session.store']->get('keycloak_oauth_state');
+
+        $this->get('/auth/keycloak/callback?code=authorization-code&state='.$state)
+            ->assertRedirectContains('sso_error=');
+
+        $this->assertGuest();
+        $this->assertNull($user->fresh()->keycloak_subject);
+    }
+
     public function test_new_keycloak_user_is_created_as_an_employee(): void
     {
         Http::fake([
@@ -132,7 +155,7 @@ class KeycloakAuthenticationTest extends TestCase
             'http://keycloak.test/realms/Perusahaan/protocol/openid-connect/userinfo' => Http::response([
                 'sub' => 'new-employee-subject',
                 'email' => 'new.employee@perusahaan.test',
-                'preferred_username' => 'new.employee',
+                'preferred_username' => 'new.employee@perusahaan.test',
                 'given_name' => 'New',
                 'family_name' => 'Employee',
             ], 200),
@@ -147,6 +170,7 @@ class KeycloakAuthenticationTest extends TestCase
         $user = User::query()->where('email', 'new.employee@perusahaan.test')->firstOrFail();
 
         $this->assertSame('new-employee-subject', $user->keycloak_subject);
+        $this->assertSame('new.employee@perusahaan.test', $user->username);
         $this->assertNull($user->password);
         $this->assertNull($user->local_password_set_at);
         $this->assertTrue($user->hasRole('employee'));
@@ -172,5 +196,23 @@ class KeycloakAuthenticationTest extends TestCase
 
         $this->assertTrue(Hash::check('AmanSekali!2026', $user->password));
         $this->assertNotNull($user->local_password_set_at);
+    }
+
+    public function test_employee_without_a_local_password_cannot_sign_in_directly(): void
+    {
+        Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'web']);
+        $user = User::factory()->create([
+            'password' => null,
+            'keycloak_subject' => 'employee-subject',
+            'local_password_set_at' => null,
+        ]);
+        $user->assignRole('employee');
+
+        $this->postJson('/auth/login', [
+            'username' => $user->username,
+            'password' => 'TidakDipakai!2026',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('username');
     }
 }

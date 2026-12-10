@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,7 +26,7 @@ class ManagementAuthController extends Controller
         ]);
         $user = User::query()->where('username', $data['username'])->first();
 
-        if (! $user || ! Hash::check($data['password'], $user->password) || ! $user->hasAnyRole(['management', 'super_admin'])) {
+        if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password) || ! $user->hasAnyRole(['management', 'super_admin'])) {
             throw ValidationException::withMessages(['username' => 'Akun management atau password tidak sesuai.']);
         }
 

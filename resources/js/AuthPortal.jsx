@@ -118,6 +118,7 @@ export default function AuthPortal() {
     const [resetPassword, setResetPassword] = useState({ email: new URLSearchParams(window.location.search).get('email') ?? '', password: '', password_confirmation: '', token: decodeURIComponent(resetToken) });
     const [localPassword, setLocalPassword] = useState({ password: '', password_confirmation: '' });
     const [passwordVisibility, setPasswordVisibility] = useState({ login: false, registration: false, confirmation: false, reset: false, resetConfirmation: false, local: false, localConfirmation: false });
+    const [showLocalLogin, setShowLocalLogin] = useState(false);
 
     useEffect(() => {
         fetch('/auth/user', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
@@ -316,17 +317,25 @@ export default function AuthPortal() {
         <AuthLayout title="Sampaikan suara dengan aman.">
             <p className="text-xs font-bold tracking-[0.14em] text-[#ffe200]">SIGN IN KARYAWAN</p>
             <h2 className="mt-3 font-serif text-3xl font-bold">Masuk ke akun Anda</h2>
+            <p className="mt-2 text-sm leading-6 text-[#c9d1dd]">Gunakan akun Satu DSI untuk masuk. Login langsung tersedia jika Anda sudah membuat password sistem.</p>
             <SuccessMessage message={success} />
             <ErrorMessage error={error} />
-            <form className="mt-7 grid gap-5" onSubmit={submitEmployeeLogin}>
-                <label className="grid gap-2 text-sm font-semibold">Username<input autoComplete="username" className={inputClassName} onChange={(event) => setLogin({ ...login, username: event.target.value })} value={login.username} /></label>
-                <PasswordField autoComplete="current-password" label="Password" onChange={(event) => setLogin({ ...login, password: event.target.value })} onToggle={() => togglePasswordVisibility('login')} value={login.password} visible={passwordVisibility.login} />
-                
-                <button className="w-fit text-sm font-semibold text-[#ffe200] hover:text-white" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
-                <button className="min-h-12 rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Sign in'}</button>
-                <a className="flex min-h-12 items-center justify-center rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/auth/keycloak/redirect?portal=employee">Masuk dengan Satu DSI</a>
+            <div className="mt-7 grid gap-4">
+                {!showLocalLogin && <a className="flex min-h-12 items-center justify-center rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] transition-colors hover:bg-[#fff06a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/auth/keycloak/redirect?portal=employee">Masuk dengan Satu DSI</a>}
+                <button aria-expanded={showLocalLogin} className="min-h-12 cursor-pointer rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" onClick={() => setShowLocalLogin((visible) => !visible)} type="button">{showLocalLogin ? 'Tutup login langsung' : 'Gunakan login langsung'}</button>
+                {showLocalLogin && <form className="grid gap-5 border-t border-[#344875] pt-5" onSubmit={submitEmployeeLogin}>
+                    <p className="text-sm font-semibold text-[#c9d1dd]">Login dengan username dan password sistem</p>
+                    <label className="grid gap-2 text-sm font-semibold">Username<input autoComplete="username" className={inputClassName} onChange={(event) => setLogin({ ...login, username: event.target.value })} value={login.username} /></label>
+                    <PasswordField autoComplete="current-password" label="Password" onChange={(event) => setLogin({ ...login, password: event.target.value })} onToggle={() => togglePasswordVisibility('login')} value={login.password} visible={passwordVisibility.login} />
+                    <aside aria-label="Informasi password sistem" className="rounded-xl border border-[#ffe200]/70 bg-[#26375f] px-4 py-3 text-sm leading-6 text-[#fff8bf]">
+                        <p className="font-bold text-[#ffe200]">Belum memiliki password sistem?</p>
+                        <p>Pilih Lupa password untuk membuatnya melalui email.</p>
+                    </aside>
+                    <button className="w-fit cursor-pointer text-sm font-semibold text-[#ffe200] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" onClick={() => { setError(''); setSuccess(''); setMode('forgot'); }} type="button">Lupa password?</button>
+                    <button className="min-h-12 cursor-pointer rounded-xl bg-[#ffe200] px-5 text-sm font-bold text-[#111421] hover:bg-[#fff06a] disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} type="submit">{loading ? 'Memeriksa akun...' : 'Masuk dengan login langsung'}</button>
+                </form>}
                 <a className="flex min-h-12 items-center justify-center rounded-xl border border-[#ffe200] px-5 text-sm font-bold text-[#ffe200] transition-colors hover:bg-[#26375f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe200]" href="/management/login">Masuk sebagai Management</a>
-            </form>
+            </div>
         </AuthLayout>
     );
 }
